@@ -1,0 +1,71 @@
+{
+  "h3": [
+    {
+      "lat": 10.72,
+      "lng": 122.54,
+      "cell": "886875202bfffff",
+      "parent": "876875202ffffff"
+    },
+    {
+      "lat": 10.72,
+      "lng": 122.544,
+      "cell": "8868752007fffff",
+      "parent": "876875200ffffff"
+    },
+    {
+      "lat": 10.72,
+      "lng": 122.552,
+      "cell": "8868752039fffff",
+      "parent": "876875203ffffff"
+    },
+    {
+      "lat": 10.72,
+      "lng": 122.56,
+      "cell": "886875203bfffff",
+      "parent": "876875203ffffff"
+    }
+  ],
+  "weeks": [
+    {
+      "utc": "2026-12-13T15:59:59Z",
+      "week": "2026-12-07"
+    },
+    {
+      "utc": "2026-12-13T16:00:00Z",
+      "week": "2026-12-14"
+    },
+    {
+      "utc": "2027-01-01T00:00:00Z",
+      "week": "2026-12-28"
+    },
+    {
+      "utc": "2027-01-03T16:00:00Z",
+      "week": "2027-01-04"
+    }
+  ],
+  "digests": [
+    {
+      "payload": {
+        "signal_dbm": null,
+        "reading_id": "000093",
+        "cell": "886875202bfffff"
+      },
+      "canonical": "{\"cell\":\"886875202bfffff\",\"reading_id\":\"000093\",\"signal_dbm\":null}",
+      "keccak256": "0x00350293c6645a5f982b41d39744b6a3f99bfbf6dcf32f39f14cf97507f1bac2"
+    },
+    {
+      "payload": {
+        "signal_dbm": -98,
+        "probe_id": null,
+        "metrics": {
+          "upload_kbps": null,
+          "latency_ms": 32,
+          "download_kbps": 1500
+        },
+        "cell": "8868752007fffff"
+      },
+      "canonical": "{\"cell\":\"8868752007fffff\",\"metrics\":{\"download_kbps\":1500,\"latency_ms\":32,\"upload_kbps\":null},\"probe_id\":null,\"signal_dbm\":-98}",
+      "keccak256": "0x25de2e55a0a763be1fc87734b0efae77df6e470ea038e8d57d98efefb5c17ba7"
+    }
+  ]
+}
