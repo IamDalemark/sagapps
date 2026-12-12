@@ -172,7 +172,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `npm --prefix mobile test -- --runInBand session`
   - Files · `mobile/src/app/account.tsx`, `mobile/src/features/identity/Session.tsx`, `mobile/src/features/identity/session.test.tsx`, `mobile/src/api.ts`, `mobile/src/app/_layout.tsx`
 
-- [ ] **I08 · Create a device signing identity**
+- [x] **I08 · Create a device signing identity**
   - Prerequisites · I04, I07, P12
   - Acceptance · A random Android Keystore key registers once per installation. Payload signing returns no private key. Reinstallation uses a new identity.
   - Verify · Run `npm --prefix mobile test -- --runInBand installation` and rebuild on Android. Check a signature before and after reinstall.
@@ -270,19 +270,19 @@ Apply the [measurements](../spec/SPEC-measurements.md) specification, including 
 
 Apply the [buyer-access](../spec/SPEC-buyer-access.md) specification, including its success criteria and boundaries.
 
-- [ ] **B01 · Quote a catalog order**
+- [x] **B01 · Quote a catalog order**
   - Prerequisites · I03, P07
   - Acceptance · A buyer can quote an enabled area-week or area-pass at the server price. Unknown or disabled areas, unlisted reference weeks, expired quotes and client price overrides fail.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test buyer_access`
   - Files · `backend/migrations/0211_orders.sql`, `backend/src/lib.rs`, `backend/src/modules/buyer_access/mod.rs`, `backend/src/modules/buyer_access/catalog.rs`, `backend/tests/buyer_access.rs`
 
-- [ ] **B02 · Confirm an order atomically**
+- [x] **B02 · Confirm an order atomically**
   - Prerequisites · B01
   - Acceptance · Two concurrent simulated confirmations create one terminal order, one grant and one RevenueRecorded event. Recheck catalog eligibility. Failed, foreign and duplicate active purchases grant nothing.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test buyer_access`
   - Files · `backend/migrations/0212_entitlements.sql`, `backend/src/modules/buyer_access/mod.rs`, `backend/src/modules/buyer_access/checkout.rs`, `backend/tests/buyer_access.rs`
 
-- [ ] **B03 · Authorize report scope**
+- [x] **B03 · Authorize report scope**
   - Prerequisites · B02
   - Acceptance · An area-week grants one week. A pass grants released weeks in the selected area. Both expire at 30 days. Revocation blocks future access. History is owner-only and attribution remains stable.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test buyer_access`
