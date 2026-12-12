@@ -1,0 +1,130 @@
+import * as SecureStore from "expo-secure-store";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
+import { apiOrigin, AuthError, authRequest } from "../../api";
+
+const KEY = "sagapps.session.v1";
+const ACCESS_MS = 15 * 60_000;
+const REFRESH_MS = 30 * 86400_000;
+type Session = { access: string; refresh: string; until: number };
+type AccountSession = {
+  busy: boolean;
+  signedIn: boolean;
+  login(email: string, password: string): Promise<void>;
+  logout(): Promise<void>;
+  accessToken(): Promise<string | null>;
+};
+
+const Context = createContext<AccountSession | null>(null);
+
+export function useSession() {
+  const value = useContext(Context);
+  if (!value) throw new Error("Missing SessionProvider");
+  return value;
+}
+
+async function issue(action: "login" | "refresh", body: Record<string, string>): Promise<Session> {
+  const start = Date.now();
+  const pair = await authRequest(action, body);
+  if (!pair) throw new AuthError(0);
+  // Only the rotating credential survives process death. Keep access tokens in memory.
+  try {
+    await SecureStore.setItemAsync(KEY, JSON.stringify({
+      origin: apiOrigin(), refresh_token: pair.refresh, expires: start + REFRESH_MS,
+    }));
+  } catch {
+    await SecureStore.deleteItemAsync(KEY);
+    throw new AuthError(0);
+  }
+  return { ...pair, until: start + ACCESS_MS };
+}
+
+async function restore() {
+  const stored = await SecureStore.getItemAsync(KEY);
+  if (!stored) return null;
+  try {
+    const data = JSON.parse(stored);
+    if (data?.origin !== apiOrigin() || !Number.isFinite(data?.expires) ||
+        data.expires <= Date.now() || typeof data.refresh_token !== "string" || !data.refresh_token) {
+      throw new AuthError(401);
+    }
+    return await issue("refresh", { refresh_token: data.refresh_token });
+  } catch (error) {
+    if (error instanceof SyntaxError ||
+        (error instanceof AuthError && [400, 401, 403].includes(error.status))) {
+      await SecureStore.deleteItemAsync(KEY);
+    }
+    return null;
+  }
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Coalesce timer, foreground and API refreshes. Replaying a token revokes its family.
+  const pending = useRef<Promise<string | null> | null>(null);
+  const refresh = useCallback(() => {
+    if (pending.current) return pending.current;
+    setBusy(true);
+    pending.current = restore().catch(() => null).then(next => {
+      setSession(next);
+      return next?.access ?? null;
+    }).finally(() => {
+      pending.current = null;
+      setBusy(false);
+    });
+    return pending.current;
+  }, []);
+
+  useEffect(() => {
+    if (apiOrigin()) void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!session || busy) return;
+    const timer = setTimeout(refresh, Math.max(0, session.until - Date.now()));
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active" && Date.now() >= session.until) void refresh();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [session, busy, refresh]);
+
+  async function login(email: string, password: string) {
+    setBusy(true);
+    try {
+      setSession(await issue("login", { email, password }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    if (!session) return;
+    setBusy(true);
+    setSession(null);
+    try {
+      await SecureStore.deleteItemAsync(KEY);
+    } finally {
+      try {
+        await authRequest("logout", { refresh_token: session.refresh });
+      } finally {
+        setBusy(false);
+      }
+    }
+  }
+
+  async function accessToken() {
+    if (pending.current) return pending.current;
+    if (!session || busy) return null;
+    return Date.now() < session.until ? session.access : refresh();
+  }
+
+  return (
+    <Context.Provider value={{ signedIn: !!session, busy, login, logout, accessToken }}>
+      {children}
+    </Context.Provider>
+  );
+}
