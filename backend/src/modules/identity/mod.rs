@@ -1,10 +1,12 @@
 mod registration;
+pub mod sessions;
 
 use axum::{Router, http::StatusCode, routing::post};
 use sqlx::PgPool;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
+        .merge(sessions::routes())
         .route("/auth/register", post(registration::register))
         .route("/auth/verify", post(registration::verify))
         .route("/auth/recover", post(registration::recover))

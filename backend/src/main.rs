@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let worker = tokio::spawn(maintain(db.clone()));
     axum::serve(
         listener,
-        sagapps::router().into_make_service_with_connect_info::<SocketAddr>(),
+        sagapps::application(db.clone()).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;

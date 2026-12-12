@@ -136,7 +136,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
   - Files · `backend/migrations/0101_accounts.sql`, `backend/src/lib.rs`, `backend/src/modules/identity/mod.rs`, `backend/src/modules/identity/registration.rs`, `backend/tests/identity.rs`
 
-- [ ] **I02 · Rotate sessions**
+- [x] **I02 · Rotate sessions**
   - Prerequisites · I01
   - Acceptance · Login, refresh, reset and logout enforce token lifetimes. Reusing a rotated token revokes its family. Only digests persist.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
