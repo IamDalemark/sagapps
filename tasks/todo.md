@@ -72,13 +72,13 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test idempotency`
   - Files · `backend/migrations/0002_requests.sql`, `backend/src/platform/mod.rs`, `backend/src/platform/idempotency.rs`, `backend/src/platform/http.rs`, `backend/tests/idempotency.rs`
 
-- [ ] **P06 · Make domain events durable**
+- [x] **P06 · Make domain events durable**
   - Prerequisites · P05
   - Acceptance · Writes and outbox events commit atomically. An expired lease recovers on restart, consumer checkpoints suppress duplicate effects and five failures surface a replayable alert.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test outbox`
   - Files · `backend/migrations/0003_outbox.sql`, `backend/src/platform/mod.rs`, `backend/src/platform/outbox.rs`, `backend/src/main.rs`, `backend/tests/outbox.rs`
 
-- [ ] **P07 · Set up the policy clock and fixture cohort**
+- [x] **P07 · Set up the policy clock and fixture cohort**
   - Prerequisites · P06
   - Acceptance · Versioned policy, allowed cells, carrier aliases and a controllable clock drive a five-installation synthetic cohort. Field mode refuses synthetic fixtures.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test policy`

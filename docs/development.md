@@ -24,6 +24,7 @@ set -a
 set +a
 docker compose up -d --wait db
 cargo test --manifest-path backend/Cargo.toml --locked --test database
+cargo run --manifest-path backend/Cargo.toml --locked --bin sagapps -- migrate
 cargo run --manifest-path backend/Cargo.toml --locked --bin sagapps -- serve
 ```
 
