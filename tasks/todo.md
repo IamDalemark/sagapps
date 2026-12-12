@@ -48,7 +48,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · Run `git check-ignore .env contracts/deployments/local.json` and inspect the example for secret values.
   - Files · `.gitignore`, `.env.example`, `docs/development.md`
 
-- [ ] **P02 · Boot the Rust service**
+- [x] **P02 · Boot the Rust service**
   - Prerequisites · P01
   - Acceptance · A first Cargo build creates the lockfile. The locked Axum binary supports the serve command and a health response. Compilation covers the library and binary.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test health`
