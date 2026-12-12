@@ -84,7 +84,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test policy`
   - Files · `backend/src/platform/mod.rs`, `backend/src/platform/policy.rs`, `fixtures/pilot.json`, `fixtures/boundaries.json`, `backend/tests/policy.rs`
 
-- [ ] **P08 · Scaffold an Expo development build**
+- [x] **P08 · Scaffold an Expo development build**
   - Prerequisites · P01
   - Acceptance · Install the compatible Expo, Router, native, lint and test dependencies with a lockfile. The Android app boots to a guest shell without requesting location.
   - Verify · Run `npm ci --prefix mobile` then `npm --prefix mobile run android -- --device` and inspect first launch.
@@ -102,7 +102,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · Run `npm --prefix mobile run android -- --device` with and without local configuration. Confirm the two states and the redacted server log.
   - Files · `mobile/src/app/index.tsx`, `mobile/src/api.ts`, `mobile/src/api.test.ts`, `mobile/app.config.ts`, `docs/development.md`
 
-- [ ] **P11 · Register the Kotlin radio module**
+- [x] **P11 · Register the Kotlin radio module**
   - Prerequisites · P10
   - Acceptance · An Expo development build loads the local adapter. A device without radio permission returns an unavailable state without a crash or collection.
   - Verify · Rebuild with `npm --prefix mobile run android -- --device` and exercise allowed and denied native calls.

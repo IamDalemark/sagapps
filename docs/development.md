@@ -44,3 +44,13 @@ anvil --chain-id 31337 --silent
 ```
 
 In another shell with the same PATH, verify `cast chain-id --rpc-url http://127.0.0.1:8545` returns 31337. Stop the local node after testing. Never use generated development accounts outside Anvil.
+
+## Local accounts
+
+Run the migration command again after pulling schema changes. Register using a synthetic email and a 12–128 byte password. The development server writes a six-digit verification code to the local mail table. No message is sent externally. Query only your own test address, replacing the example.
+
+```sh
+docker compose exec db psql -U sagapps -d sagapps -c "SELECT code FROM local_mail WHERE email='demo@example.test' AND purpose='verify';"
+```
+
+Verify within ten minutes. Codes are single-use with five attempts. After login, use the authenticated GET /v1/me response to find the synthetic operator account ID. To seed that verified account, export SAGAPPS_OPERATOR_ID with that UUID before starting the service, then unset it in the shell. Operators can grant access only to another verified account. The test build refuses field mode and public binding. Keep development mail and tokens out of logs.
