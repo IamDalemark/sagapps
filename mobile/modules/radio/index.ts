@@ -29,3 +29,19 @@ export async function diagnoseRadio(): Promise<RadioDiagnostic> {
     return unavailable;
   }
 }
+
+type SigningAdapter = {
+  installationPublicKey(): Promise<string>;
+  signCanonical(canonical: string): Promise<string>;
+  requestId(): string;
+};
+
+function signingAdapter() {
+  const adapter = requireOptionalNativeModule<SigningAdapter>("SagappsRadio");
+  if (!adapter) throw new Error("Android signing unavailable");
+  return adapter;
+}
+
+export const installationPublicKey = () => signingAdapter().installationPublicKey();
+export const signCanonical = (canonical: string) => signingAdapter().signCanonical(canonical);
+export const requestId = () => signingAdapter().requestId();

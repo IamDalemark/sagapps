@@ -20,6 +20,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class RadioModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SagappsRadio")
+    Function("requestId") { java.util.UUID.randomUUID().toString() }
+    AsyncFunction("installationPublicKey") { InstallationKey.publicKey() }
+    AsyncFunction("signCanonical") { payload: String -> InstallationKey.sign(payload) }
     AsyncFunction("diagnose") {
       val context = appContext.reactContext
       val granted = context?.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
