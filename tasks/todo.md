@@ -60,7 +60,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · Run `docker compose up -d --wait db` then `cargo test --manifest-path backend/Cargo.toml --locked --test database`.
   - Files · `compose.yaml`, `backend/migrations/0001_platform.sql`, `backend/tests/support/mod.rs`, `backend/tests/database.rs`, `docs/development.md`
 
-- [ ] **P04 · Add shared request handling**
+- [x] **P04 · Add shared request handling**
   - Prerequisites · P03
   - Acceptance · The /v1 router validates versioned input, caps result pages, emits stable errors and request IDs and redacts credentials, payloads, IPs and locations.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test http`
