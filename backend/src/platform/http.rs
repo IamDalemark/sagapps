@@ -118,14 +118,19 @@ impl<S: Send + Sync> FromRequestParts<S> for Page {
     }
 }
 
+impl From<super::idempotency::Error> for StatusCode {
+    fn from(value: super::idempotency::Error) -> Self {
+        use super::idempotency::Error as E;
+        match value {
+            E::InvalidKey => StatusCode::BAD_REQUEST,
+            E::Forbidden => StatusCode::FORBIDDEN,
+            E::Conflict => StatusCode::CONFLICT,
+            E::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
 impl IntoResponse for super::idempotency::Error {
     fn into_response(self) -> Response {
-        match self {
-            Self::InvalidKey => StatusCode::BAD_REQUEST,
-            Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::Conflict => StatusCode::CONFLICT,
-            Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        }
-        .into_response()
+        StatusCode::from(self).into_response()
     }
 }

@@ -190,3 +190,114 @@ async fn password_reset_revokes_existing_sessions() {
     )
     .await;
 }
+
+async fn action(
+    app: &Router,
+    token: &Value,
+    method: &str,
+    path: &str,
+    key: &str,
+    body: Value,
+    status: u16,
+) -> Value {
+    let req = Request::builder()
+        .method(method)
+        .uri(format!("/v1{path}"))
+        .header("content-type", "application/json")
+        .header(
+            "authorization",
+            format!("Bearer {}", token["access_token"].as_str().unwrap()),
+        )
+        .header("idempotency-key", key)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status().as_u16(), status, "{path}");
+    let bytes = to_bytes(res.into_body(), 8192).await.unwrap();
+    if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn only_a_seeded_operator_can_enroll_other_contributors() {
+    let db = support::database().await;
+    let app = sagapps::application(db.clone());
+    let operator = login(&app, &verified(&db, &app).await).await;
+    let other = login(&app, &verified(&db, &app).await).await;
+    let owner = me(&app, &operator, 200).await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let id = me(&app, &other, 200).await["id"].clone();
+    let grant = json!({"account_id":id});
+    action(
+        &app,
+        &other,
+        "POST",
+        "/admin/buyer-grants",
+        "a",
+        grant.clone(),
+        403,
+    )
+    .await;
+    sagapps::modules::identity::roles::seed(&db, owner)
+        .await
+        .unwrap();
+    action(
+        &app,
+        &operator,
+        "POST",
+        "/admin/buyer-grants",
+        "a",
+        json!({"account_id":owner}),
+        403,
+    )
+    .await;
+    for _ in 0..2 {
+        action(
+            &app,
+            &operator,
+            "POST",
+            "/admin/buyer-grants",
+            "b",
+            grant.clone(),
+            200,
+        )
+        .await;
+        action(
+            &app,
+            &operator,
+            "POST",
+            "/admin/pilot-enrollments",
+            "c",
+            grant.clone(),
+            200,
+        )
+        .await;
+    }
+    let view = me(&app, &other, 200).await;
+    assert_eq!(view["enrolled"], true);
+    assert!(view["roles"].as_array().unwrap().contains(&json!("buyer")));
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM operator_audit WHERE actor_id=$1 AND action IN ('grant.buyer','grant.pilot')").bind(owner).fetch_one(&db).await.unwrap();
+    assert_eq!(count, 2);
+}
+
+#[tokio::test]
+async fn slot_101_is_refused() {
+    use sagapps::{modules::identity::roles::allocate, platform::idempotency::Error};
+    let db = support::database().await;
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("CREATE TEMP TABLE pilot_enrollments (LIKE public.pilot_enrollments INCLUDING ALL) ON COMMIT DROP").execute(&mut *tx).await.unwrap();
+    for _ in 0..100 {
+        allocate(&mut tx, Uuid::new_v4()).await.unwrap();
+    }
+    assert!(matches!(
+        allocate(&mut tx, Uuid::new_v4()).await,
+        Err(Error::Conflict)
+    ));
+    tx.rollback().await.unwrap();
+}

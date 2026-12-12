@@ -142,7 +142,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
   - Files · `backend/migrations/0102_sessions.sql`, `backend/src/modules/identity/mod.rs`, `backend/src/modules/identity/sessions.rs`, `backend/src/platform/http.rs`, `backend/tests/identity.rs`
 
-- [ ] **I03 · Enforce roles and enrollment**
+- [x] **I03 · Enforce roles and enrollment**
   - Prerequisites · I02
   - Acceptance · A seeded operator grants buyer or pilot access with an audit record. Self-grants, cross-account access and a 101st simultaneous collector fail.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`

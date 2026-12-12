@@ -60,6 +60,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .execute(&db)
         .await
         .map_err(|_| "run sagapps migrate first")?;
+    if let Ok(raw) = env::var("SAGAPPS_OPERATOR_ID") {
+        sagapps::modules::identity::roles::seed(&db, raw.parse()?).await?;
+    }
     let listener = TcpListener::bind(addr).await?;
     eprintln!("Sagapps listening on {}", listener.local_addr()?);
     let worker = tokio::spawn(maintain(db.clone()));

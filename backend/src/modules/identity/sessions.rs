@@ -227,5 +227,20 @@ async fn me(State(db): State<PgPool>, headers: HeaderMap) -> Reply {
         .fetch_one(&db)
         .await
         .map_err(internal)?;
-    Ok(Json(json!({"id":owner.account_id,"email":email})))
+    let mut roles: Vec<String> =
+        sqlx::query_scalar("SELECT role FROM role_grants WHERE account_id=$1 ORDER BY role")
+            .bind(owner.account_id)
+            .fetch_all(&db)
+            .await
+            .map_err(internal)?;
+    roles.push("contributor".into());
+    let enrolled: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT FROM pilot_enrollments WHERE account_id=$1)")
+            .bind(owner.account_id)
+            .fetch_one(&db)
+            .await
+            .map_err(internal)?;
+    Ok(Json(
+        json!({"id":owner.account_id,"email":email,"roles":roles,"enrolled":enrolled}),
+    ))
 }
