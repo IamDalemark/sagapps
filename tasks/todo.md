@@ -1,6 +1,6 @@
 # Sagapps V1 milestone checklist
 
-[Implementation plan](plan.md) awaiting review. Each item tracks an integration outcome. Detailed coding tasks follow plan approval.
+[Implementation plan](plan.md) approved at `72ebeba`. Each item tracks an integration outcome.
 
 - [ ] Preparation · Reproduce the Android, Rust, PostgreSQL and Anvil environment and cross-language fixtures.
 - [ ] Stage 1 · Demonstrate guest access, enrollment, consent, sessions and wallet ownership.

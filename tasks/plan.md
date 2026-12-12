@@ -1,10 +1,10 @@
 # Sagapps V1 implementation plan
 
-**Awaiting plan review** · [Approved specification](../spec/SPEC.md) · [Module dependencies](../spec/capability-map.md) · [Milestone checklist](todo.md)
+**Approved 13 December 2026** · [Approved specification](../spec/SPEC.md) · [Module dependencies](../spec/capability-map.md) · [Development tasks](todo.md)
 
 Build one complete demonstration around five synthetic phones in one cell. Start with evidence a contributor can collect and control. Show that a group of two stays private, then that five produce a defensible map and buyer report. Finally, demonstrate 35 test SGP paid exactly once across the five wallets. Keep the demo dataset isolated from any field readings.
 
-The requirements at `ba244f7` govern this plan. The seven stages follow the approved module map. Preparation and release checks surround those stages. The work below is proposed and no implementation checks have run yet.
+The requirements at `ba244f7` govern this plan, approved at `72ebeba`. The seven stages follow the approved module map. Preparation and release checks surround those stages. No implementation checks have run yet.
 
 ## System design
 
@@ -112,4 +112,4 @@ For release review, present local reproducibility, separate physical device obse
 
 ## Review decision
 
-Approve the order, parallel branches and verification checkpoints, or identify a change. After approval, break these milestones into session-sized tasks in the checklist with acceptance criteria, affected files and verification commands.
+The approved sequence and verification checkpoints govern the [development tasks](todo.md). Implementation begins after review of those tasks.
