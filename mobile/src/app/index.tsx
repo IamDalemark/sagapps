@@ -1,3 +1,6 @@
+import { RadioCheck } from "../components/RadioCheck";
+import { Link } from "expo-router";
+import { useSession } from "../features/identity/Session";
 import Mapbox from "@rnmapbox/maps";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -79,6 +82,7 @@ function Basemap() {
 }
 
 export default function Guest() {
+  const { signedIn } = useSession();
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -91,7 +95,10 @@ export default function Guest() {
             </View>
             <Text style={styles.name}>Sagapps</Text>
           </View>
-          <Text style={styles.badge}>Guest</Text>
+          <View style={styles.brand}>
+            {!signedIn && <Text style={styles.badge}>Guest</Text>}
+            <Link href="/account" style={styles.account}>Account</Link>
+          </View>
         </View>
         <Text accessibilityRole="header" style={styles.title}>Coverage map</Text>
         <View style={styles.map}>
@@ -102,6 +109,7 @@ export default function Guest() {
           <Text style={styles.body}>
             Browse without sharing your location. Mapbox receives requests for the areas you view.
           </Text>
+          {__DEV__ && <RadioCheck />}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -117,6 +125,7 @@ const styles = StyleSheet.create({
   signal: { flexDirection: "row", alignItems: "flex-end", backgroundColor: "#005E54", padding: 9, gap: 3, borderRadius: 12 },
   line: { backgroundColor: "#B9F5CD", width: 5, borderRadius: 3 },
   name: { fontWeight: "800", fontSize: 23, color: "#123632" },
+  account: { color: "#005646", fontWeight: "700", paddingVertical: 14, fontSize: 16 },
   badge: { backgroundColor: "#DEF1E8", color: "#005646", paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18, fontWeight: "600" },
   title: { color: "#123632", fontSize: 32, fontWeight: "700", letterSpacing: -0.8 },
   map: { minHeight: 300, flexGrow: 1, backgroundColor: "#E6EDEA", borderRadius: 22, overflow: "hidden", justifyContent: "center" },
