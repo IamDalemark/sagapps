@@ -1,5 +1,6 @@
 pub mod platform;
 pub mod modules {
+    pub mod buyer_access;
     pub mod identity;
 }
 
@@ -16,5 +17,9 @@ pub fn router() -> Router {
 }
 
 pub fn application(db: PgPool) -> Router {
-    platform::http::api(health().merge(modules::identity::routes().with_state(db)))
+    platform::http::api(
+        health()
+            .merge(modules::identity::routes().with_state(db.clone()))
+            .merge(modules::buyer_access::routes().with_state(db)),
+    )
 }
