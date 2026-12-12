@@ -31,7 +31,7 @@ Match distinct accounts **and** distinct registered installations, in the same r
 
 Provide `GET /me/decisions?reading_id=…` with state, reason, eligible fields and deadline. Operators use `GET /admin/reviews` and `POST /admin/reviews/{id}/decision` with expected revision, reason and disposition. A reviewer cannot review their own submission. Hide peer identities, exact peer times and counts from contributors.
 
-Emit `ReadingVerified` once per verified reading. Internal `verifiedFact(id)` exposes the private owner reference, reading ID, accepted digest, capture and decision times, area, cell, carrier, band, context, eligible measurements, consent and policy versions. Expose `verifiedForAreaWeek(area, week)` to authorized internal consumers only. For a material error discovered after finalization open an incident, halt affected publication and settlement and issue an explicit correction notice. Never mutate an anchored leaf or silently retract an on-chain transfer.
+Emit `ReadingVerified` once per verified reading. Internal `verifiedFact(id)` exposes an opaque random evidence handle, private owner reference, reading ID, accepted digest, capture and decision times, area, cell, carrier, band, context, eligible measurements, consent and policy versions. Expose `verifiedForAreaWeek(area, week)` to authorized internal consumers only. For a material error discovered after finalization open an incident, halt affected publication and settlement and issue an explicit correction notice. Never mutate an anchored leaf or silently retract an on-chain transfer.
 
 ## Engineering and testing
 

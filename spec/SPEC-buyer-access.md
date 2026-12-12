@@ -8,7 +8,7 @@ Let a telco, LGU or business try both purchasing models with an auditable, stric
 
 ## Products and behavior
 
-The buyer selects an allowlisted resolution 7 area and a closed Manila week, previews available evidence through Reports and sees a simulation notice. No payment details are requested. Simulated orders use server catalog prices and a unique checkout reference. The app disables purchase when the preview shows insufficient data.
+The buyer selects an allowlisted resolution 7 area and a closed Manila week, previews available evidence through Reports and sees a simulation notice. No payment details are requested. Simulated orders use server catalog prices and a unique checkout reference. The app disables purchase when the preview shows insufficient data. At both quoting and confirmation the server requires an enabled area and week in the operator-maintained release catalog. A disabled or unlisted combination grants nothing even if the app submits it directly.
 
 | SKU | Example price | Entitlement |
 | --- | --- | --- |

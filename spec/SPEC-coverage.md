@@ -10,7 +10,7 @@ Turn verified evidence into comparable, reproducible map and report figures whil
 
 A week runs from Monday 00:00 through the next Monday 00:00 exclusive in Asia/Manila. Use four capture bands, 00–06, 06–12, 12–18 and 18–24. Freeze the prior week on Thursday at 01:00 after the 72-hour decision horizon. Wait for all due decisions to finish, mark late releases delayed and never publish partial snapshots as complete.
 
-The atomic slice is week × cell × carrier × band × context. Only verified fields count. For each contributor and slice, use the earliest verified outcome per modality, breaking equal timestamps by reading ID. For service availability use the earliest verified active or no-service outcome together as one choice. Signal-only readings do not establish data availability. This prevents one frequent phone from dominating a slice.
+The atomic slice is week × cell × carrier × band × context. Only verified fields count. For each contributor and slice, use the earliest verified outcome per modality, breaking equal timestamps by reading ID. For service availability use the earliest verified active or no-service outcome together as one choice. Signal-only readings do not establish data availability. This prevents one frequent phone from dominating a slice. Active speed and latency have their own one-per-person choice even if an earlier failure represented that person in the service metric.
 
 | Metric | Calculation and release rule |
 | --- | --- |

@@ -53,6 +53,13 @@ A transaction stores each state change alongside its outbox fact. Background wor
 - Keep identifiable measurement evidence and its private receipt material at most 30 days after capture. Purge expired records daily and on account erasure within 24 hours, including derived personal indexes. Keep irreversible public chain records, already published aggregates and minimal unlinkable accounting totals. Retire encrypted backups within 30 days and reapply deletion tombstones before restore. Explain these limits before opt-in. No sale of individual data.
 - Track counts by state, queue age, publication freshness, suppressed groups, duplicate attempts, probe health and unsettled totals without per-person metric labels. Alert on missing scheduled publication, stalled chain jobs or a ledger imbalance. Cut off new payouts on imbalance while continuing measurements.
 
+### Shared operational rules
+
+- For both registry writes and payouts, require a successful canonical receipt, the expected event from the configured contract and matching read-back state. Require the finalized block to cover the transaction when the RPC supports finality. Otherwise use 12 subsequent canonical blocks only as a provisional testnet rule. Mine the same depth in local tests. Mark the method used on every receipt. A changed block hash before confirmation returns the attempt to pending. A conflict after confirmation pauses affected chain writes and alerts the operator.
+- Before activation, the operator records the area allowlist, permitted carrier codes, contributing roster, offer budgets, funding, policy version, release calendar and named reviewers. A visitor outside the roster can still browse. In this pilot at most 100 enrolled accounts hold collection grants at once. Roster replacement never reuses a vacancy in an existing offer. Keep coverage, entitlement and funding policies in the same versioned configuration for all modules.
+- The release calendar specifies Thursday 01:00 Manila time for the week ending Monday 00:00. An operator marks each release available for purchase only after checking the published digest and disables sales on quarantine. A catalog entry contains a fixed list of sellable area and week combinations with at least one published metric. This avoids granting a paid order on the basis of a client preview alone.
+- After deletion, retain only opaque payment and batch references needed for reconciliation. Once public writes may have landed, continue checking them without an account link. Never infer that account erasure can revoke an on-chain claim.
+
 ## Tech stack
 
 | Layer | Proposed baseline and constraint |
@@ -73,15 +80,15 @@ These commands specify the future developer interface. Run from the repository r
 docker compose up -d --wait db
 sqlx migrate run --source backend/migrations
 npm ci --prefix mobile
-forge install --root contracts
+(cd contracts && forge install)
 anvil --chain-id 31337
-forge script script/Deploy.s.sol:Deploy --root contracts --rpc-url http://127.0.0.1:8545 --broadcast --account sagapps-local
+(cd contracts && forge script script/Deploy.s.sol:Deploy --rpc-url http://127.0.0.1:8545 --broadcast --account sagapps-local)
 cargo run --manifest-path backend/Cargo.toml --bin sagapps -- serve
 npm --prefix mobile run android -- --device
 npm --prefix mobile run start -- --dev-client
 ```
 
-The local deployment script exports addresses and code hashes to an ignored local manifest for the backend. A physical phone uses a reachable HTTPS development endpoint. Do not use a USB tunnel or Wi-Fi for scored cellular tests. The Android command builds and starts Metro on first run. Use the start command for later sessions.
+The local deployment script exports addresses and code hashes to an ignored local manifest for the backend. A physical phone uses a reachable HTTPS development endpoint. Do not use a USB tunnel or Wi-Fi for scored cellular tests. The Android command builds and starts Metro on first run. Use the start command for later sessions. The verification suite provisions isolated databases from `TEST_DATABASE_URL` and refuses the configured application database.
 
 ```sh
 cargo build --manifest-path backend/Cargo.toml --locked
@@ -160,6 +167,12 @@ Run the shared checks above before commits affecting the corresponding code. Use
 | E5 | A buyer purchases an eligible area in simulation, exports the exact released figures and fails to fetch a different area. One order produces one revenue pool. Paid and free surfaces agree for identical slices. |
 | E6 | With the RPC offline, submissions, aggregation and the free map continue. After recovery, prove inclusion and reconcile transfers against events and balances. Record chain ID, deployment addresses, explorer links and transaction hashes for a testnet run before calling the pilot chain-ready. |
 | E7 | Delete a contributor and run cleanup. The app loses access, the private evidence disappears, old public totals and contract roots remain unchanged and no new link between a wallet and a location appears. |
+
+### Worked pilot example
+
+Use five synthetic enrolled accounts and five installations, one active offer, one carrier and one cell. Each phone records no service during the same evening band with unknown context. Use the same capture week and independent qualifying pairs. Sync the fifth reading after the offer closes but within 48 hours. After all five verify, the next release shows five eligible service observations, 100% failure and no speed median. A neighboring empty cell stays gray. The five contributors earn 15 test SGP in total.
+
+A buyer simulates one PHP 500 purchase of that area and week after publication. These five are the only contributors there. The revenue pool is 20 test SGP, so each receives 4 more. With one linked test wallet per person and all proof batches confirmed, cumulative confirmed transfers must total 35 SGP across five wallets, or 7 each. Repeat the sync, order confirmation and transaction reconciliation. All counts and balances stay unchanged.
 
 Pilot evaluation compares the fraction of eligible cells with publishable evidence, time to first corroboration, carrier and time coverage, and data consumed per contributor over successive weeks. Present sampling gaps alongside any improvement. A demo with fixtures does not count as field coverage.
 

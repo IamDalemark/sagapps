@@ -8,7 +8,7 @@ Let people browse anonymously, contribute on their own terms and designate a wal
 
 ## Journeys and state
 
-- Guests can access public data. Registration creates a contributor using email and password. Normalize email, verify with a single-use code valid for ten minutes and limit attempts to five. Use a local mail sink for test runs. Return generic responses to verification and recovery requests. Use [Argon2id password hashing](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) with unique salts. Rate-limit login by account and origin.
+- Guests can access public data. Registration creates a contributor using email and password. Only enrolled pilot contributors may turn on collection. Other accounts see the public map and an enrollment status. Normalize email, verify with a single-use code valid for ten minutes and limit attempts to five. Use a local mail sink for test runs. Return generic responses to verification and recovery requests. Use [Argon2id password hashing](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) with unique salts. Rate-limit login by account and origin.
 - Operators grant the buyer role. A deployment seed creates the first operator. No self-assigned privileged roles. Issue 15-minute opaque access tokens and rotating 30-day refresh tokens. Store only token digests server-side and protect device credentials with SecureStore. Revoke the token family on reuse, password reset, logout or deletion.
 - Explain collected fields, purpose, data costs, retention, aggregation, public wallet visibility and withdrawal. Default to collection off. Manual measurement needs consent and foreground permission. Background collection and automatic speed probes require separate switches. A device denial never blocks the public map.
 - Track a monotonic consent revision per account and purpose. Pause immediately on device, cancel active work and discard queued captures on withdrawal, logout or deletion. Sync revocation before any later upload. Reject stale consent at ingestion even after re-enabling. A pause preserves previously accepted evidence and credits.
@@ -24,7 +24,7 @@ Own `accounts`, `role_grants`, `sessions`, `installations`, `consent_revisions`,
 | `POST /auth/register`, `/auth/verify`, `/auth/login`, `/auth/refresh`, `/auth/logout` | Issue or revoke scoped sessions. Authentication flows use single-use codes or token rotation where applicable. |
 | `POST /me/installations`, `PUT /me/consents`, `GET /me` | Bind installation, compare expected revision, return current switches, roles and masked wallet. |
 | `POST /me/wallet/challenge`, `POST /me/wallet/confirm`, `DELETE /me/wallet` | Apply the verified link or unlink for future payout reservations. Increment wallet version. |
-| `POST /admin/buyer-grants`, `DELETE /me` | Check operator role for grants and current owner for erasure. Record audit outcome. |
+| `POST /admin/buyer-grants`, `POST /admin/pilot-enrollments`, `DELETE /me` | Check operator role for grants and current owner for erasure. Record audit outcome. |
 
 Provide `authorize(principal, action, resource)`, `collectionGrant(account, installation, revision)` and `walletSnapshot(account)`. Emit `ConsentChanged`, `WalletChanged` and `AccountErasureRequested` after commit.
 

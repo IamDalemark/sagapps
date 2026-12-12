@@ -10,7 +10,7 @@ Direct contributors to places with little evidence without penalizing the first 
 
 On release, evaluate each enabled cell and carrier against the previous week's private gap class. Include eligible cells with no evidence. Prioritize a rotating list of least recently featured cells, breaking ties by H3 index. Operators can exclude unsafe or inaccessible areas with a reason. Never prompt trespassing, driving while using the app or visiting a particular home. Users may contribute through normal travel.
 
-Publish at most one offer per cell and carrier at a time. Default offer duration is seven days from publication with a bonus of 2 test SGP in addition to a 1 SGP eligible base reading. Store start inclusive, end exclusive, carrier, cell, policy, bonus and funding ceiling. Freeze terms on publication. Filling the gap early prevents renewal but does not invalidate the offer.
+Publish at most one offer per cell and carrier at a time. On the first launch use a designated empty baseline across configured cells. Default offer duration is seven days from publication with a bonus of 2 test SGP in addition to a 1 SGP eligible base reading. Store start inclusive, end exclusive, carrier, cell, policy, bonus and funding ceiling. Freeze terms on publication. Filling the gap early prevents renewal but does not invalidate the offer.
 
 For a bounded pilot, cap contributing accounts with active grants at 100 per offer cohort. Freeze the eligible roster at opening. Reserve 200 test SGP per offer for one bonus per roster member. Do not open an underfunded offer. Later joiners can earn base rewards and qualify for the next offer. The map must disclose this condition before a test. No public list of eligible users.
 
