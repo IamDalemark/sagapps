@@ -234,6 +234,10 @@ async fn me(State(db): State<PgPool>, headers: HeaderMap) -> Reply {
             .await
             .map_err(internal)?;
     roles.push("contributor".into());
+    let wallet = super::wallet::wallet_snapshot(&db, owner.account_id)
+        .await
+        .map_err(internal)?
+        .map(|(address, _)| format!("{}…{}", &address[..6], &address[38..]));
     let enrolled: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT FROM pilot_enrollments WHERE account_id=$1)")
             .bind(owner.account_id)
@@ -241,6 +245,6 @@ async fn me(State(db): State<PgPool>, headers: HeaderMap) -> Reply {
             .await
             .map_err(internal)?;
     Ok(Json(
-        json!({"id":owner.account_id,"email":email,"roles":roles,"enrolled":enrolled,"consent":super::consent::current(&db,owner.account_id).await?}),
+        json!({"id":owner.account_id,"email":email,"roles":roles,"enrolled":enrolled,"wallet":wallet,"consent":super::consent::current(&db,owner.account_id).await?}),
     ))
 }

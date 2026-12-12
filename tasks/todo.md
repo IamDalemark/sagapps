@@ -154,7 +154,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
   - Files · `backend/migrations/0104_consent.sql`, `backend/src/modules/identity/mod.rs`, `backend/src/modules/identity/consent.rs`, `backend/tests/identity.rs`
 
-- [ ] **I05 · Verify wallet ownership**
+- [x] **I05 · Verify wallet ownership**
   - Prerequisites · I04
   - Acceptance · A reauthenticated owner links or unlinks an external test wallet. Reject reused, expired, wrong-domain, wrong-chain and duplicate wallet signatures. Version and emit changes.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
