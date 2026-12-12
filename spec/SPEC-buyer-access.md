@@ -1,6 +1,6 @@
 # Sagapps · Buyer entitlements and simulated revenue — V1
 
-**Draft** · [`buyer-access`](capability-map.md) · Depends on [`identity`](SPEC-identity.md)
+**Approved** · [`buyer-access`](capability-map.md) · Depends on [`identity`](SPEC-identity.md)
 
 ## Objective
 

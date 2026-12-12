@@ -1,6 +1,6 @@
 # Sagapps · Accounts, consent and wallet ownership — V1
 
-**Draft** · [`identity`](capability-map.md) · No module dependencies
+**Approved** · [`identity`](capability-map.md) · No module dependencies
 
 ## Objective
 

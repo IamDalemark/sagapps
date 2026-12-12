@@ -1,6 +1,6 @@
 # Sagapps · Independent corroboration and review — V1
 
-**Draft** · [`verification`](capability-map.md) · Depends on [`measurements`](SPEC-measurements.md)
+**Approved** · [`verification`](capability-map.md) · Depends on [`measurements`](SPEC-measurements.md)
 
 ## Objective
 

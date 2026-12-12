@@ -1,6 +1,6 @@
 # Sagapps · Area reports and comparisons — V1
 
-**Draft** · [`reports`](capability-map.md) · Depends on [`coverage`](SPEC-coverage.md), [`buyer-access`](SPEC-buyer-access.md)
+**Approved** · [`reports`](capability-map.md) · Depends on [`coverage`](SPEC-coverage.md), [`buyer-access`](SPEC-buyer-access.md)
 
 ## Objective
 

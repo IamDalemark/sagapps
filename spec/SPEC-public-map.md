@@ -1,6 +1,6 @@
 # Sagapps · Free coverage map — V1
 
-**Draft** · [`public-map`](capability-map.md) · Depends on [`coverage`](SPEC-coverage.md), [`bounties`](SPEC-bounties.md)
+**Approved** · [`public-map`](capability-map.md) · Depends on [`coverage`](SPEC-coverage.md), [`bounties`](SPEC-bounties.md)
 
 ## Objective
 

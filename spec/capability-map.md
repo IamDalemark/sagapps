@@ -2,7 +2,7 @@
 
 **Module boundaries and build order approved.** Help people in the Philippines compare actual mobile service and earn SGP for filling gaps in the map. Give buyers evidence about areas while keeping individual readings private.
 
-Read the [shared project specification](SPEC.md) first. The module links below define each capability. All specifications are pending review.
+Read the [shared project specification](SPEC.md) first. The module links below define each capability. The shared specification and all 11 module specifications were approved on 13 December 2026.
 
 One Git repository holds the Android-first React Native (Expo) app, a single Rust backend backed by PostgreSQL, and peaqEVM contracts. The rows below describe responsibilities within that project. All backend modules run in the same deployment.
 

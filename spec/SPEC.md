@@ -1,6 +1,6 @@
 # Sagapps project specification — V1
 
-**Status** · Draft for review · Android pilot · [Approved capability map and module specifications](capability-map.md)
+**Status** · Approved 13 December 2026 at `ba244f7` · Android pilot · [Approved capability map and module specifications](capability-map.md)
 
 ## Objective
 
@@ -12,7 +12,7 @@ The product measures service experienced by participating phones. A weak result 
 
 Use one configurable Philippine pilot area. Iloilo City is the example, with an explicit allowlist of H3 cells covering the selected neighborhoods. Use Asia/Manila for all period boundaries. Seed carrier labels for Globe, Smart and DITO, version the operator mapping, and preserve ambiguous, roaming or unsupported observations as ineligible. Never infer a network from a number prefix.
 
-The approved scope includes Android, background and manual collection, a free map, independent checks, gap incentives, paid access simulated in the app, batch proofs and test SGP. All numerical defaults, vendors beyond the requested stack and pilot geography below are design proposals for review. Store a version and effective time for each policy. Never apply changed rates retroactively.
+The approved scope includes Android, background and manual collection, a free map, independent checks, gap incentives, paid access simulated in the app, batch proofs and test SGP. The defaults below form the approved development baseline. Validate device behavior, pilot geography and external providers before field use. Store a version and effective time for each policy. Never apply changed rates retroactively.
 
 | Person | Entry and primary actions | Evidence of success |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ git diff --check
 ## Project structure
 
 ```text
-spec/                         approved map, shared requirements and module drafts
+spec/                         approved map, shared requirements and module specifications
 mobile/src/app/               Expo Router screens
 mobile/src/features/<id>/     feature UI, state and colocated *.test.ts(x)
 mobile/modules/radio/         Kotlin radio adapter and Android tests

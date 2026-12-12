@@ -1,6 +1,6 @@
 # Sagapps · Test SGP distribution and reconciliation — V1
 
-**Draft** · [`settlement`](capability-map.md) · Depends on [`identity`](SPEC-identity.md), [`proofs`](SPEC-proofs.md), [`rewards`](SPEC-rewards.md)
+**Approved** · [`settlement`](capability-map.md) · Depends on [`identity`](SPEC-identity.md), [`proofs`](SPEC-proofs.md), [`rewards`](SPEC-rewards.md)
 
 ## Objective
 

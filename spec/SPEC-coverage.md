@@ -1,6 +1,6 @@
 # Sagapps · Area evidence and privacy thresholds — V1
 
-**Draft** · [`coverage`](capability-map.md) · Depends on [`verification`](SPEC-verification.md)
+**Approved** · [`coverage`](capability-map.md) · Depends on [`verification`](SPEC-verification.md)
 
 ## Objective
 

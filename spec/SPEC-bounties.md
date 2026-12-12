@@ -1,6 +1,6 @@
 # Sagapps · Coverage-gap offers — V1
 
-**Draft** · [`bounties`](capability-map.md) · Depends on [`coverage`](SPEC-coverage.md), [`verification`](SPEC-verification.md)
+**Approved** · [`bounties`](capability-map.md) · Depends on [`coverage`](SPEC-coverage.md), [`verification`](SPEC-verification.md)
 
 ## Objective
 

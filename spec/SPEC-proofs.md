@@ -1,6 +1,6 @@
 # Sagapps · Verified batch registry and private receipts — V1
 
-**Draft** · [`proofs`](capability-map.md) · Depends on [`verification`](SPEC-verification.md)
+**Approved** · [`proofs`](capability-map.md) · Depends on [`verification`](SPEC-verification.md)
 
 ## Objective
 

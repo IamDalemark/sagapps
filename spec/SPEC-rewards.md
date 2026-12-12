@@ -1,6 +1,6 @@
 # Sagapps · SGP earnings and revenue sharing — V1
 
-**Draft** · [`rewards`](capability-map.md) · Depends on [`verification`](SPEC-verification.md), [`bounties`](SPEC-bounties.md), [`buyer-access`](SPEC-buyer-access.md)
+**Approved** · [`rewards`](capability-map.md) · Depends on [`verification`](SPEC-verification.md), [`bounties`](SPEC-bounties.md), [`buyer-access`](SPEC-buyer-access.md)
 
 ## Objective
 

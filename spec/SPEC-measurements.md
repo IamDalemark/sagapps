@@ -1,6 +1,6 @@
 # Sagapps · Mobile measurements and offline sync — V1
 
-**Draft** · [`measurements`](capability-map.md) · Depends on [`identity`](SPEC-identity.md)
+**Approved** · [`measurements`](capability-map.md) · Depends on [`identity`](SPEC-identity.md)
 
 ## Objective
 
