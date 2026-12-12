@@ -90,7 +90,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · Run `npm ci --prefix mobile` then `npm --prefix mobile run android -- --device` and inspect first launch.
   - Files · `mobile/package.json`, `mobile/package-lock.json`, `mobile/app.config.ts`, `mobile/src/app/_layout.tsx`, `mobile/src/app/index.tsx`
 
-- [ ] **P09 · Wire mobile test and lint commands**
+- [x] **P09 · Wire mobile test and lint commands**
   - Prerequisites · P08
   - Acceptance · Strict type checking, Jest with Expo and linting include the guest route. The screen renders without account or permission prompts.
   - Verify · Run `npm --prefix mobile run typecheck`, `npm --prefix mobile run lint` and `npm --prefix mobile test -- --runInBand`.
@@ -114,7 +114,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · Compare native outputs with device settings on both models under cellular, Wi-Fi and airplane mode. Mark unavailable observations explicitly.
   - Files · `mobile/modules/radio/android/src/main/java/expo/modules/radio/RadioModule.kt`, `mobile/modules/radio/android/src/main/java/expo/modules/radio/RadioState.kt`, `mobile/modules/radio/index.ts`, `docs/device-matrix.md`
 
-- [ ] **P13 · Share boundary vectors**
+- [x] **P13 · Share boundary vectors**
   - Prerequisites · P07, P10
   - Acceptance · Rust and Android agree on H3 cell and parent, canonical JSON digest and the Sunday 16:00 UTC Manila week transition. Include null fields and leading zeros.
   - Verify · Run `cargo test --manifest-path backend/Cargo.toml --locked --test policy` and `npm --prefix mobile test -- --runInBand boundaries` against the same vectors.
