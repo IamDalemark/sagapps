@@ -1,3 +1,4 @@
+pub mod consent;
 mod registration;
 pub mod roles;
 pub mod sessions;
@@ -9,6 +10,7 @@ pub fn routes() -> Router<PgPool> {
     Router::new()
         .merge(sessions::routes())
         .merge(roles::routes())
+        .merge(consent::routes())
         .route("/auth/register", post(registration::register))
         .route("/auth/verify", post(registration::verify))
         .route("/auth/recover", post(registration::recover))

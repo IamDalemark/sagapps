@@ -301,3 +301,127 @@ async fn slot_101_is_refused() {
     ));
     tx.rollback().await.unwrap();
 }
+
+#[tokio::test]
+async fn only_current_consents_on_bound_installations_are_valid() {
+    let db = support::database().await;
+    let app = sagapps::application(db.clone());
+    let user = login(&app, &verified(&db, &app).await).await;
+    let view = me(&app, &user, 200).await;
+    assert_eq!(view["consent"]["manual"], false);
+    let id: Uuid = serde_json::from_value(view["id"].clone()).unwrap();
+    let enable = json!({"manual":true,"background":true,"probes":false,"revision":0,"policy_version":"pilot-v1"});
+    action(
+        &app,
+        &user,
+        "PUT",
+        "/me/consents",
+        "grant",
+        enable.clone(),
+        403,
+    )
+    .await;
+    let mut tx = db.begin().await.unwrap();
+    sagapps::modules::identity::roles::allocate(&mut tx, id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let key = p256::SecretKey::random(&mut rand::rngs::OsRng);
+    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    let body =
+        json!({"public_key":hex::encode(key.public_key().to_encoded_point(true).as_bytes())});
+    let installed = action(
+        &app,
+        &user,
+        "POST",
+        "/me/installations",
+        "install",
+        body.clone(),
+        200,
+    )
+    .await;
+    assert_eq!(
+        installed,
+        action(
+            &app,
+            &user,
+            "POST",
+            "/me/installations",
+            "install",
+            body,
+            200
+        )
+        .await
+    );
+    let installation = serde_json::from_value(installed["installation_id"].clone()).unwrap();
+    let first = action(
+        &app,
+        &user,
+        "PUT",
+        "/me/consents",
+        "grant",
+        enable.clone(),
+        200,
+    )
+    .await;
+    assert_eq!(first["revision"], 1);
+    assert_eq!(
+        first,
+        action(
+            &app,
+            &user,
+            "PUT",
+            "/me/consents",
+            "grant",
+            enable.clone(),
+            200
+        )
+        .await
+    );
+    use sagapps::modules::identity::consent::collection_grant;
+    assert!(
+        collection_grant(&db, id, installation, 1)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        collection_grant(&db, Uuid::new_v4(), installation, 1)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    action(
+        &app,
+        &user,
+        "PUT",
+        "/me/consents",
+        "stale",
+        enable.clone(),
+        409,
+    )
+    .await;
+    action(&app,&user,"PUT","/me/consents","pause",json!({"manual":false,"background":false,"probes":false,"revision":1,"policy_version":"pilot-v1"}),200).await;
+    let mut again = enable;
+    again["revision"] = json!(2);
+    action(&app, &user, "PUT", "/me/consents", "resume", again, 200).await;
+    assert!(
+        collection_grant(&db, id, installation, 1)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        collection_grant(&db, id, installation, 3)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM outbox_events WHERE topic='ConsentChanged' AND payload->>'account_id'=$1").bind(id.to_string()).fetch_one(&db).await.unwrap();
+    assert_eq!(count, 3);
+    sqlx::query("DELETE FROM accounts WHERE id=$1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+}

@@ -148,7 +148,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
   - Files · `backend/migrations/0103_grants.sql`, `backend/src/modules/identity/mod.rs`, `backend/src/modules/identity/roles.rs`, `backend/src/platform/http.rs`, `backend/tests/identity.rs`
 
-- [ ] **I04 · Bind installations and consent revisions**
+- [x] **I04 · Bind installations and consent revisions**
   - Prerequisites · I03
   - Acceptance · Installation registration and independent manual, background and probe settings default off. A stale revision fails after revocation and re-enrollment. Consent changes emit once.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`

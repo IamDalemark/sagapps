@@ -241,6 +241,6 @@ async fn me(State(db): State<PgPool>, headers: HeaderMap) -> Reply {
             .await
             .map_err(internal)?;
     Ok(Json(
-        json!({"id":owner.account_id,"email":email,"roles":roles,"enrolled":enrolled}),
+        json!({"id":owner.account_id,"email":email,"roles":roles,"enrolled":enrolled,"consent":super::consent::current(&db,owner.account_id).await?}),
     ))
 }
