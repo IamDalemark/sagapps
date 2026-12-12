@@ -54,7 +54,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test health`
   - Files · `backend/Cargo.toml`, `backend/Cargo.lock`, `backend/src/main.rs`, `backend/src/lib.rs`, `backend/tests/health.rs`
 
-- [ ] **P03 · Isolate PostgreSQL test runs**
+- [x] **P03 · Isolate PostgreSQL test runs**
   - Prerequisites · P02
   - Acceptance · PostgreSQL 17 becomes healthy. A fresh migration succeeds. The test harness refuses the application database and rolls back fixture changes.
   - Verify · Run `docker compose up -d --wait db` then `cargo test --manifest-path backend/Cargo.toml --locked --test database`.
