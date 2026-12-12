@@ -93,3 +93,17 @@ fn access_record_never_contains_request_data() {
     let line = Access::new(&req, id).finish(StatusCode::BAD_REQUEST);
     assert_eq!(line, format!("request_id={id} method=POST status=400"));
 }
+
+#[tokio::test]
+async fn changed_request_key_payload_maps_to_a_safe_conflict() {
+    use sagapps::platform::idempotency::Error;
+    let routes = api(Router::new().route("/retry", post(async || Error::Conflict)));
+    let res = routes
+        .oneshot(Request::post("/v1/retry").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CONFLICT);
+    let data: Value =
+        serde_json::from_slice(&to_bytes(res.into_body(), 1024).await.unwrap()).unwrap();
+    assert_eq!(data["code"], "conflict");
+}

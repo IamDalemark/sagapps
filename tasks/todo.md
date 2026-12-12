@@ -66,7 +66,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test http`
   - Files · `backend/src/lib.rs`, `backend/src/platform/mod.rs`, `backend/src/platform/http.rs`, `backend/src/platform/telemetry.rs`, `backend/tests/http.rs`
 
-- [ ] **P05 · Persist request retries**
+- [x] **P05 · Persist request retries**
   - Prerequisites · P04
   - Acceptance · Matching caller and digest recover one result after reauthorization. Conflicting bodies fail with 409. Credentials and exports bypass response caching. Seven-day expiry preserves business uniqueness.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test idempotency`
