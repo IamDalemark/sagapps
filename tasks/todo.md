@@ -1,8 +1,8 @@
 # Sagapps V1 development tasks
 
-**For review** · [Approved plan](plan.md) · [Specification](../spec/SPEC.md) · [Module map](../spec/capability-map.md)
+**Approved 13 December 2026 at `baf3a02`** · [Approved plan](plan.md) · [Specification](../spec/SPEC.md) · [Module map](../spec/capability-map.md)
 
-The 100 tasks below cover preparation, the 11 modules, integration and pilot review. Each checkbox is one proposed development session. Start with P01. Finish the listed prerequisites first. Independent branches may progress together. Coordinate edits to shared files, especially route registration and migration numbering. Each provider owns its data, integration tests and API registration.
+The 100 tasks below cover preparation, the 11 modules, integration and pilot review. Each checkbox is one development session. Start with P01. Finish the listed prerequisites first. Independent branches may progress together. Coordinate edits to shared files, especially route registration and migration numbering. Each provider owns its data, integration tests and API registration.
 
 Use the paths below relative to the repository root. They describe future files, including test targets. In P14 the OpenZeppelin path is a pinned Git submodule entry. Run each verification from the root with the [specified local environment](../spec/SPEC.md#commands). Each focused command must discover the new tests and exercise the acceptance conditions. For device checks record the model, Android version and observed result. Keep evidence synthetic or redacted.
 
@@ -42,7 +42,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
 
 ## P01 Preparation
 
-- [ ] **P01 · Define local configuration and safety checks**
+- [x] **P01 · Define local configuration and safety checks**
   - Prerequisites · None
   - Acceptance · The example environment distinguishes local, synthetic and field data, documents prerequisites and contains no credentials. Git ignores actual secrets, generated keys and deployment manifests.
   - Verify · Run `git check-ignore .env contracts/deployments/local.json` and inspect the example for secret values.
