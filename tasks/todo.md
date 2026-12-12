@@ -120,7 +120,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
   - Verify · Run `cargo test --manifest-path backend/Cargo.toml --locked --test policy` and `npm --prefix mobile test -- --runInBand boundaries` against the same vectors.
   - Files · `fixtures/boundaries.json`, `backend/src/platform/policy.rs`, `backend/tests/policy.rs`, `mobile/src/boundaries.ts`, `mobile/src/boundaries.test.ts`
 
-- [ ] **P14 · Prove local contract tooling**
+- [x] **P14 · Prove local contract tooling**
   - Prerequisites · P01
   - Acceptance · Pin the local compiler and document Foundry requirements in the config. Pinned Solidity and OpenZeppelin dependencies compile for the specified EVM target. Local chain reports 31337 and a test rejects a wrong chain.
   - Verify · Run `forge test --root contracts --match-contract EnvironmentTest -vvv`. Start `anvil --chain-id 31337` and run `cast chain-id --rpc-url http://127.0.0.1:8545`.

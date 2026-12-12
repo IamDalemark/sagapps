@@ -30,3 +30,16 @@ cargo run --manifest-path backend/Cargo.toml --locked --bin sagapps -- serve
 From another terminal run `curl --fail http://127.0.0.1:8080/v1/health`. The response should be `{"status":"ok"}`. Press Ctrl+C to stop the service. Run `docker compose stop db` to stop the local database without deleting its volume.
 
 For the Android build use mobile/.env with EXPO_PUBLIC_API_URL set to the reachable HTTPS origin (no path or credentials) and EXPO_PUBLIC_MAPBOX_TOKEN set to a restricted public pk. token. Never copy server configuration to mobile/.env.
+
+## Local contract checks
+
+Initialize the pinned OpenZeppelin dependency with `git submodule update --init -- contracts/lib/openzeppelin-contracts`. Use Foundry 1.7.1, Solidity 0.8.26 and the Paris EVM target. On Apple Silicon this isolated setup leaves the global toolchain untouched.
+
+```sh
+npm install --prefix .local/foundry --ignore-scripts --no-audit --no-fund --save-exact @foundry-rs/forge-darwin-arm64@1.7.1 @foundry-rs/cast-darwin-arm64@1.7.1 @foundry-rs/anvil-darwin-arm64@1.7.1
+export PATH="$PWD/.local/foundry/node_modules/.bin:$PATH"
+HOME="$PWD/.local/foundry" forge test --root contracts --match-contract EnvironmentTest -vvv
+anvil --chain-id 31337 --silent
+```
+
+In another shell with the same PATH, verify `cast chain-id --rpc-url http://127.0.0.1:8545` returns 31337. Stop the local node after testing. Never use generated development accounts outside Anvil.
