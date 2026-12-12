@@ -160,7 +160,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
   - Files · `backend/migrations/0105_wallets.sql`, `backend/src/modules/identity/mod.rs`, `backend/src/modules/identity/wallet.rs`, `backend/tests/identity.rs`
 
-- [ ] **I06 · Dispatch account erasure**
+- [x] **I06 · Dispatch account erasure**
   - Prerequisites · I05
   - Acceptance · Reauthentication and confirmation revoke sessions immediately. Cleanup dispatch is retryable. Identity mappings disappear within 24 hours and tombstones survive restore.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`

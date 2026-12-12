@@ -425,3 +425,224 @@ async fn only_current_consents_on_bound_installations_are_valid() {
         .await
         .unwrap();
 }
+#[tokio::test]
+async fn erasure_requires_a_fresh_login_confirmation_and_unused_key() {
+    use sha3::{Digest, Sha3_256};
+    let db = support::database().await;
+    let app = sagapps::application(db.clone());
+    let email = verified(&db, &app).await;
+    let token = login(&app, &email).await;
+    let confirm = json!({"confirm":true});
+    action(&app, &token, "DELETE", "/me", "", confirm.clone(), 400).await;
+    action(
+        &app,
+        &token,
+        "DELETE",
+        "/me",
+        "erase",
+        json!({"confirm":false}),
+        400,
+    )
+    .await;
+    action(
+        &app,
+        &token,
+        "DELETE",
+        "/me",
+        "erase",
+        json!({"confirm":true,"account_id":Uuid::new_v4()}),
+        400,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO mutation_requests(caller_id,key_hash,request_digest,resource_id)
+        SELECT id,$2,$2,id FROM accounts WHERE email=$1",
+    )
+    .bind(&email)
+    .bind(Sha3_256::digest(b"taken").as_slice())
+    .execute(&db)
+    .await
+    .unwrap();
+    action(&app, &token, "DELETE", "/me", "taken", confirm.clone(), 409).await;
+    sqlx::query(
+        "UPDATE sessions SET authenticated_at=now()-interval '6 minutes'
+                 WHERE account_id=(SELECT id FROM accounts WHERE email=$1)",
+    )
+    .bind(&email)
+    .execute(&db)
+    .await
+    .unwrap();
+    let rotated = post(
+        &app,
+        "refresh",
+        json!({"refresh_token":token["refresh_token"]}),
+        200,
+    )
+    .await;
+    action(&app, &rotated, "DELETE", "/me", "erase", confirm, 403).await;
+    me(&app, &rotated, 200).await;
+}
+
+#[tokio::test]
+async fn erasure_revokes_every_session_and_replays_only_an_opaque_fact_on_restore() {
+    use sagapps::modules::identity::erasure::{
+        account_digest, apply_tombstones, export_tombstones,
+    };
+    use sagapps::platform::outbox;
+    let db = support::database().await;
+    let app = sagapps::application(db.clone());
+    let email = verified(&db, &app).await;
+    let old = login(&app, &email).await;
+    let current = login(&app, &email).await;
+    let account: Uuid = sqlx::query_scalar("SELECT id FROM accounts WHERE email=$1")
+        .bind(&email)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let digest = account_digest(account);
+    post(&app, "recover", json!({"email":email}), 202).await;
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("INSERT INTO wallet_links(account_id,address,version) VALUES($1,$2,1)")
+        .bind(account)
+        .bind(format!("0x{}00000000", account.simple()))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let mut key = vec![2_u8; 33];
+    key[1..17].copy_from_slice(account.as_bytes());
+    sqlx::query("INSERT INTO installations(id,account_id,public_key) VALUES ($1,$2,$3)")
+        .bind(Uuid::new_v4())
+        .bind(account)
+        .bind(key)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO consent_revisions(account_id,revision,manual,background,probes,policy_version)
+        VALUES ($1,1,true,false,false,'fixture')",
+    )
+    .bind(account)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for topic in ["WalletChanged", "ConsentChanged"] {
+        let event = outbox::publish(
+            &mut tx,
+            topic,
+            &format!("{account}/1"),
+            &json!({"account_id":account,"version":1}),
+        )
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO outbox_deliveries(event_id,consumer,available_at) VALUES($1,'fixture',now())")
+            .bind(event).execute(&mut *tx).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO mutation_requests(caller_id,key_hash,request_digest,resource_id,response)
+        VALUES ($1,$2,$2,$1,$3)",
+    )
+    .bind(account)
+    .bind(vec![0_u8; 32])
+    .bind(json!({"private":true}))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // A conflicting dispatch payload must roll back the deletion, including sessions.
+    let conflict = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO outbox_events(id,topic,business_key,payload)
+        VALUES ($1,'AccountErasureRequested',$2,'{}')",
+    )
+    .bind(conflict)
+    .bind(&digest)
+    .execute(&db)
+    .await
+    .unwrap();
+    action(
+        &app,
+        &current,
+        "DELETE",
+        "/me",
+        "erase",
+        json!({"confirm":true}),
+        500,
+    )
+    .await;
+    me(&app, &old, 200).await;
+    sqlx::query("DELETE FROM outbox_events WHERE id=$1")
+        .bind(conflict)
+        .execute(&db)
+        .await
+        .unwrap();
+    for status in [204, 401] {
+        action(
+            &app,
+            &current,
+            "DELETE",
+            "/me",
+            "erase",
+            json!({"confirm":true}),
+            status,
+        )
+        .await;
+    }
+    me(&app, &old, 401).await;
+    post(
+        &app,
+        "refresh",
+        json!({"refresh_token":current["refresh_token"]}),
+        401,
+    )
+    .await;
+    let retained: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+      SELECT 1 FROM accounts WHERE id=$1 UNION ALL SELECT 1 FROM sessions WHERE account_id=$1
+      UNION ALL SELECT 1 FROM auth_codes WHERE account_id=$1
+      UNION ALL SELECT 1 FROM wallet_links WHERE account_id=$1
+      UNION ALL SELECT 1 FROM installations WHERE account_id=$1
+      UNION ALL SELECT 1 FROM consent_revisions WHERE account_id=$1
+      UNION ALL SELECT 1 FROM mutation_requests WHERE caller_id=$1
+      UNION ALL SELECT 1 FROM local_mail WHERE email=$2
+      UNION ALL SELECT 1 FROM outbox_events WHERE payload->>'account_id'=$1::uuid::text
+    )",
+    )
+    .bind(account)
+    .bind(&email)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!retained);
+    let snapshot: Vec<_> = export_tombstones(&db)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.account_digest == digest)
+        .collect();
+    assert_eq!(snapshot.len(), 1);
+    let fact:Value=sqlx::query_scalar("SELECT payload FROM outbox_events WHERE topic='AccountErasureRequested' AND business_key=$1")
+        .bind(&digest).fetch_one(&db).await.unwrap();
+    assert_eq!(fact, json!({"version":1,"account_digest":digest}));
+
+    // Recreate the pre-deletion rows of this synthetic account, as an older backup would.
+    sqlx::query("DELETE FROM erasure_tombstones WHERE account_digest=$1")
+        .bind(&digest)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO accounts(id,email,password_hash) VALUES ($1,$2,'restored')")
+        .bind(account)
+        .bind(&email)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(apply_tombstones(&db, &snapshot).await.unwrap(), 1);
+    assert_eq!(apply_tombstones(&db, &snapshot).await.unwrap(), 0);
+    let counts:(i64,i64,i64)=sqlx::query_as("SELECT
+        (SELECT count(*) FROM accounts WHERE id=$1),
+        (SELECT count(*) FROM erasure_tombstones WHERE account_digest=$2),
+        (SELECT count(*) FROM outbox_events WHERE topic='AccountErasureRequested' AND business_key=$2)")
+        .bind(account).bind(&digest).fetch_one(&db).await.unwrap();
+    assert_eq!(counts, (0, 1, 1));
+}
