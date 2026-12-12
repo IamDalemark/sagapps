@@ -130,7 +130,7 @@ Use these checkpoints to review the [seven acceptance scenarios](../spec/SPEC.md
 
 Apply the [identity](../spec/SPEC-identity.md) specification, including its success criteria and boundaries.
 
-- [ ] **I01 · Register and verify an account**
+- [x] **I01 · Register and verify an account**
   - Prerequisites · P13, P06
   - Acceptance · Module routing and a local mail sink support normalized addresses, password hashing, expiring single-use codes, rate limits and generic recovery responses.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`

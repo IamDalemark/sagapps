@@ -1,0 +1,15 @@
+mod registration;
+
+use axum::{Router, http::StatusCode, routing::post};
+use sqlx::PgPool;
+
+pub fn routes() -> Router<PgPool> {
+    Router::new()
+        .route("/auth/register", post(registration::register))
+        .route("/auth/verify", post(registration::verify))
+        .route("/auth/recover", post(registration::recover))
+}
+
+fn internal<E>(_: E) -> StatusCode {
+    StatusCode::INTERNAL_SERVER_ERROR
+}
