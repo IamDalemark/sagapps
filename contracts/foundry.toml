@@ -1,0 +1,6 @@
+# Use Foundry 1.x (verified with forge, cast and anvil 1.7.1).
+# Initialize the pinned OpenZeppelin Contracts v5.1.0 submodule before building.
+[profile.default]
+solc = "0.8.26"
+evm_version = "paris"
+chain_id = 31337
