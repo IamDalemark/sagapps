@@ -1,3 +1,4 @@
+import { pauseAndDiscard } from "./collection";
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
@@ -12,6 +13,7 @@ type AccountSession = {
   signedIn: boolean;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
+  removeSession(): Promise<void>;
   accessToken(): Promise<string | null>;
 };
 
@@ -66,7 +68,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => {
     if (pending.current) return pending.current;
     setBusy(true);
-    pending.current = restore().catch(() => null).then(next => {
+    pending.current = restore().catch(() => null).then(async next => {
+      if (!next) await pauseAndDiscard().catch(() => undefined);
       setSession(next);
       return next?.access ?? null;
     }).finally(() => {
@@ -101,12 +104,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function removeSession() {
+    setSession(null);
+    await Promise.all([pauseAndDiscard(), SecureStore.deleteItemAsync(KEY)]);
+  }
+
   async function logout() {
     if (!session) return;
     setBusy(true);
-    setSession(null);
     try {
-      await SecureStore.deleteItemAsync(KEY);
+      await removeSession();
     } finally {
       try {
         await authRequest("logout", { refresh_token: session.refresh });
@@ -123,7 +130,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Context.Provider value={{ signedIn: !!session, busy, login, logout, accessToken }}>
+    <Context.Provider value={{ signedIn: !!session, busy, login, logout, removeSession, accessToken }}>
       {children}
     </Context.Provider>
   );

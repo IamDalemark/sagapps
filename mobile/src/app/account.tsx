@@ -94,6 +94,7 @@ export default function Account() {
         </View>
         {!apiOrigin() ? <Text style={s.error}>Account service unavailable in this build.</Text> : (
           <View style={s.form}>
+            {step === "logout" && <Link style={s.link} href="/settings">Collection & privacy settings</Link>}
             {step !== "logout" && (
               <>
                 <Text style={s.label}>Email</Text>
