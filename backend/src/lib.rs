@@ -1,5 +1,6 @@
 pub mod platform;
 pub mod modules {
+    pub mod bounties;
     pub mod buyer_access;
     pub mod coverage;
     pub mod identity;
@@ -24,6 +25,7 @@ pub fn application(db: PgPool) -> Router {
     platform::http::api(
         health()
             .merge(modules::identity::routes().with_state(db.clone()))
+            .merge(modules::bounties::routes().with_state(db.clone()))
             .merge(modules::buyer_access::routes().with_state(db.clone()))
             .merge(modules::measurements::routes().with_state(db.clone()))
             .merge(modules::proofs::routes().with_state(db.clone()))

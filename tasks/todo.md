@@ -406,7 +406,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
 
 Apply the [bounties](../spec/SPEC-bounties.md) specification, including its success criteria and boundaries.
 
-- [ ] **G01 · Select and fund offers**
+- [x] **G01 · Select and fund offers**
   - Prerequisites · C04
   - Acceptance · Rotate eligible carrier and cell pairs including an empty baseline. Exclude unsafe areas. Freeze terms and roster, block overlaps and refuse less than the required reserved bonus funds.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test bounties`
