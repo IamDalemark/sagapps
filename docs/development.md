@@ -89,3 +89,9 @@ maestro test e2e/wallet.yaml
 ```
 
 Set `MAESTRO_WALLET_EMAIL` and `MAESTRO_WALLET_PASSWORD` in the shell to the synthetic credentials before running Maestro. The journey selects the fixture, rejects a replay and unlinks the wallet. Use a disposable local database for repeat runs.
+
+### Verify a receipt from phone History
+
+Configure the development build with `EXPO_PUBLIC_REGISTRY_ADDRESS` and `EXPO_PUBLIC_REGISTRY_CODE_HASH` from the verified local manifest. Set `EXPO_PUBLIC_PROOF_RPC_URL` to a separately operated, read-only HTTPS origin without credentials. Allow only `eth_chainId`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getBlockByNumber`, `eth_blockNumber` and `eth_call`. Keep the unlocked Anvil node bound to loopback. Never expose its write interface to the phone. Restart Metro after changing public configuration.
+
+In History, select **Check receipt** on an accepted reading. The phone compares the payload digest with History, rebuilds the proof, checks the deployment, event and block, and reads the root from the registry. Only a verified receipt enables **Export receipt**. The resulting JSON contains private reading information. A local export is outside the server's deletion lifecycle.

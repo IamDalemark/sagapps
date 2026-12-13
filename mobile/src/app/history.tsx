@@ -4,9 +4,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMeasurementAccess } from "../features/measurements/access";
 import { pending, queueSummary, type QueueScope } from "../features/measurements/queue";
+import { Receipt } from "../features/proofs/Receipt";
 import { Decision } from "../features/verification/Decision";
 
-type Accepted = { reading_id: string; captured_at: string; carrier: string; radio: string; outcome: string };
+type Accepted = { digest?: string; reading_id: string; captured_at: string; carrier: string; radio: string; outcome: string };
 const outcome: Record<string, string> = { measured: "Speed test", signal_only: "Signal reading", no_service: "No service observed" };
 const manilaTime = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short",
@@ -121,6 +122,8 @@ function Readings({ scope, bearer }: { scope: QueueScope; bearer(): Promise<stri
           <View key={item.reading_id}>
             <Reading item={item} />
             <Decision scope={scope} readingId={item.reading_id} accessToken={bearer} />
+            {item.digest && <Receipt key={item.digest} origin={origin} readingId={item.reading_id}
+              digest={item.digest} accessToken={bearer} />}
           </View>
         ))}
         {cursor && <Pressable accessibilityRole="button" disabled={busy} onPress={() => load(cursor)}>

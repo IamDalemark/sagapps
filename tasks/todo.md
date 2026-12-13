@@ -396,7 +396,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`
   - Files · `backend/src/modules/proofs/mod.rs`, `backend/src/modules/proofs/receipts.rs`, `backend/tests/proofs.rs`
 
-- [ ] **H07 · Verify the contributor receipt**
+- [x] **H07 · Verify the contributor receipt**
   - Prerequisites · H06, V05
   - Acceptance · History reconstructs a leaf against an independently read root and warns about sharing. The mobile verifier passes all shared vectors and detects a changed speed, owner, salt, network or sibling.
   - Verify · `npm --prefix mobile test -- --runInBand receipt`
