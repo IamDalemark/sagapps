@@ -20,3 +20,4 @@ pub async fn area_week_inputs<'e>(
 
 mod query;
 pub use query::{AreaCoverage, Filters, GapClass, Summary};
+pub mod release;

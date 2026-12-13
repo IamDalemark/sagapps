@@ -350,7 +350,7 @@ Apply the [coverage](../spec/SPEC-coverage.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`
   - Files · `backend/src/modules/coverage/mod.rs`, `backend/src/modules/coverage/query.rs`, `backend/src/modules/coverage/gaps.rs`, `backend/tests/coverage.rs`
 
-- [ ] **C04 · Freeze weekly releases**
+- [x] **C04 · Freeze weekly releases**
   - Prerequisites · C03
   - Acceptance · Thursday 01:00 Manila publication waits for outstanding decisions. Sorting makes digests stable across retries. Quarantine blocks access, delays raise an alert and public data excludes private gap counts.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`

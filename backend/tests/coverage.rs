@@ -309,3 +309,133 @@ fn gaps_count_distinct_accounts_across_slices_within_cell_carrier_and_week() {
     let f = Filters::new("Globe", None, None).unwrap();
     assert_eq!(area.released_cells(f)[&cell].metrics, summarize(None));
 }
+
+mod support;
+
+#[tokio::test]
+async fn weekly_freeze_waits_alerts_once_and_never_replaces_quarantine() {
+    use sagapps::modules::coverage::release::*;
+    let db = support::database().await;
+    let mut tx = db.begin().await.unwrap();
+    let due = "2030-01-16T17:00:00Z".parse::<DateTime<Utc>>().unwrap();
+    let start = due - Duration::hours(241);
+    let week = manila_week(start);
+    assert_eq!(
+        freeze(&mut tx, week, due - Duration::seconds(1))
+            .await
+            .unwrap(),
+        State::Early
+    );
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO accounts(id,email,password_hash) VALUES ($1,$2,'fixture')")
+        .bind(id)
+        .bind(format!("{id}@example.test"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO installations(id,account_id,public_key) VALUES ($1,$1,$2)")
+        .bind(id)
+        .bind(vec![1u8; 33])
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO readings(id,account_id,installation_id,captured_at,received_at,cell,area,carrier,context,band,outcome,digest,payload,signature) VALUES ($1,$1,$1,$2,$2,'886875202bfffff','876875202ffffff','Globe','indoor',0,'outage','fixture','{}','x')").bind(id).bind(start).execute(&mut *tx).await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(freeze(&mut tx, week, due).await.unwrap(), State::Delayed);
+    }
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM outbox_events WHERE topic='CoverageDelayed' AND business_key=$1"
+        )
+        .bind(week.to_string())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap(),
+        1
+    );
+    assert!(manifest(&mut tx, week).await.unwrap().is_none());
+    sqlx::query("INSERT INTO decisions VALUES ($1,'expired','fixture',$2,1,$2)")
+        .bind(id)
+        .bind(due)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let late = due + Duration::minutes(1);
+    let retries = due_weeks(&mut *tx, due + Duration::days(7)).await.unwrap();
+    assert!(retries.contains(&week));
+    assert!(retries.contains(&(week + Duration::days(7))));
+    let mut previous = None;
+    for order in [[1, 2, 3, 4, 5], [5, 3, 4, 2, 1]] {
+        sqlx::query("SAVEPOINT rebuild")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        for n in order {
+            let key = Uuid::from_u128(n);
+            sqlx::query("INSERT INTO readings(id,account_id,installation_id,captured_at,received_at,cell,area,carrier,context,band,outcome,digest,payload,signature)
+             SELECT $1,account_id,installation_id,captured_at,received_at,cell,area,carrier,context,band,outcome,digest,payload,signature FROM readings WHERE id=$2")
+             .bind(key).bind(id).execute(&mut *tx).await.unwrap();
+            sqlx::query("INSERT INTO decisions VALUES ($1,'verified','fixture',$2,1,$2)")
+                .bind(key)
+                .bind(due)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO verified_facts(reading_id,evidence_handle,account_id,digest,captured_at,decided_at,area,week,cell,carrier,band,context,consent_revision,policy_version,field_mask,service_available)
+             SELECT id,id,id,digest,captured_at,$2,area,$3,cell,carrier,band,context,1,'pilot-v1',1,false FROM readings WHERE id=$1")
+             .bind(key).bind(due).bind(week).execute(&mut *tx).await.unwrap();
+        }
+        freeze(&mut tx, week, late).await.unwrap();
+        let digest = manifest(&mut tx, week).await.unwrap().unwrap().digest;
+        if let Some(old) = previous {
+            assert_eq!(digest, old);
+        }
+        previous = Some(digest);
+        let view = released_area(&mut tx, week, "876875202ffffff")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            view.area_summary(Filters::new("Globe", None, None).unwrap())
+                .metrics
+                .service
+                .failures,
+            Some(5)
+        );
+        assert_eq!(
+            view.gap_class("886875202bfffff", "Globe"),
+            GapClass::Sampled
+        );
+        sqlx::query("ROLLBACK TO rebuild")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    assert_eq!(freeze(&mut tx, week, late).await.unwrap(), State::Published);
+    let first = manifest(&mut tx, week).await.unwrap().unwrap();
+    assert!(first.delayed);
+    assert_ne!(Some(first.digest.clone()), previous);
+    assert!(
+        released_area(&mut tx, week, "876875202ffffff")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    freeze(&mut tx, week, late + Duration::hours(1))
+        .await
+        .unwrap();
+    assert_eq!(manifest(&mut tx, week).await.unwrap().unwrap(), first);
+    quarantine(&mut tx, week).await.unwrap();
+    assert_eq!(
+        freeze(&mut tx, week, late).await.unwrap(),
+        State::Quarantined
+    );
+    assert!(manifest(&mut tx, week).await.unwrap().is_none());
+    assert!(
+        released_area(&mut tx, week, "876875202ffffff")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    tx.rollback().await.unwrap();
+}

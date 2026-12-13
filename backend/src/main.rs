@@ -88,6 +88,12 @@ async fn maintain(db: PgPool) {
         if verification::expire_due(&db, &SystemClock).await.is_err() {
             eprintln!("verification expiry unavailable");
         }
+        if sagapps::modules::coverage::release::maintain(&db, chrono::Utc::now())
+            .await
+            .is_err()
+        {
+            eprintln!("coverage publication unavailable");
+        }
         match outbox::alert_count(&db).await {
             Ok(0) => (),
             Ok(count) => eprintln!("outbox deliveries awaiting review: {count}"),
