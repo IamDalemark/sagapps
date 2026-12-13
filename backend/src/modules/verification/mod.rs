@@ -120,3 +120,48 @@ pub async fn run(db: PgPool) {
         tokio::time::sleep(Wait::from_secs(1)).await;
     }
 }
+
+/// Pilot-wide decision index. No geography or contributor identity is needed for scheduling.
+#[derive(sqlx::FromRow)]
+pub(crate) struct ProofCandidate {
+    pub reading_id: Uuid,
+    pub evidence_handle: Uuid,
+    pub decided_at: chrono::DateTime<chrono::Utc>,
+}
+
+pub(crate) async fn proof_candidates(
+    tx: &mut Transaction<'_, Postgres>,
+    captured_after: chrono::DateTime<chrono::Utc>,
+    captured_through: chrono::DateTime<chrono::Utc>,
+    decided_before: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<ProofCandidate>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT reading_id,evidence_handle,decided_at FROM verified_facts
+        WHERE captured_at>$1 AND captured_at<=$2 AND decided_at<$3
+        ORDER BY decided_at,reading_id",
+    )
+    .bind(captured_after)
+    .bind(captured_through)
+    .bind(decided_before)
+    .fetch_all(&mut **tx)
+    .await
+}
+
+/// Keep the document for each finalized policy version stable for receipt verification.
+pub(crate) fn proof_policy(version: &str) -> Option<serde_json::Value> {
+    match version {
+        "pilot-v1" => Some(serde_json::json!({
+            "version":"pilot-v1",
+            "max_arrival_hours":48,
+            "max_clock_lead_minutes":5,
+            "decision_deadline_hours":72,
+            "peer_window_hours":24,
+            "distinct":["account","installation"],
+            "match":["cell","carrier","context","band","modality"],
+            "signal":{"same_type":true,"max_difference_db":15},
+            "active":{"pings":3,"download_bytes":524288,"upload_bytes":131072,
+                      "duration_under_seconds":15,"healthy_endpoint":true}
+        })),
+        _ => None,
+    }
+}

@@ -108,3 +108,6 @@ impl MerkleTree {
         Some(proof)
     }
 }
+
+mod batch;
+pub use batch::{BatchError, freeze_due, maintain_receipts};
