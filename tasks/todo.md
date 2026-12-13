@@ -360,7 +360,7 @@ Apply the [coverage](../spec/SPEC-coverage.md) specification, including its succ
 
 Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success criteria and boundaries.
 
-- [ ] **H01 · Implement the registry on Anvil**
+- [x] **H01 · Implement the registry on Anvil**
   - Prerequisites · V03, P14
   - Acceptance · Only the publisher anchors a nonzero root once. Reads remain public. Unauthorized writes, reuse and zero inputs revert. Assert role and BatchAnchored events.
   - Verify · `forge test --root contracts --match-contract BatchRegistryTest -vvv`
