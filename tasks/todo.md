@@ -468,7 +468,7 @@ Apply the [public-map](../spec/SPEC-public-map.md) specification, including its 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test public_map`
   - Files · `backend/src/lib.rs`, `backend/src/modules/public_map/mod.rs`, `backend/src/modules/public_map/routes.rs`, `backend/tests/public_map.rs`
 
-- [ ] **A02 · Display a guest heat map**
+- [x] **A02 · Display a guest heat map**
   - Prerequisites · A01, P10
   - Acceptance · The default guest screen uses H3 polygons, patterns, explicit units and one labeled carrier. A gap, unknown data and outside-pilot space appear differently. Locate me alone requests location.
   - Verify · `npm --prefix mobile test -- --runInBand overlay`

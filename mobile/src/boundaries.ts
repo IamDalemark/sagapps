@@ -17,7 +17,11 @@ function loadH3(): typeof import("h3-js") {
     if (decoder?.configurable) Object.defineProperty(globalThis, "TextDecoder", decoder);
   }
 }
-const { cellToParent, latLngToCell } = loadH3();
+const { cellToBoundary, cellToParent, latLngToCell } = loadH3();
+
+export function pilotCellBoundary(cell: string) {
+  return cellToBoundary(cell, true);
+}
 
 export function pilotCell(latitude: number, longitude: number) {
   if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) {

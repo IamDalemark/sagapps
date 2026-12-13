@@ -56,3 +56,59 @@ export async function authRequest(action: AuthAction, body: Record<string, strin
     clearTimeout(timeout);
   }
 }
+
+export type MapMetric = "service" | "download" | "upload" | "latency" | "lte_rsrp" | "nr_ss_rsrp";
+export type MapFilters = {
+  area: string;
+  carrier: string;
+  week: string;
+  band?: string;
+  context?: string;
+  metric: MapMetric;
+};
+export type MapRelease = { id: string; week: string; generated_at: string };
+export type MapArea = { area: string; label: string; center: [number, number]; cells: string[] };
+export type MapCatalog = {
+  areas: MapArea[];
+  carriers: string[];
+  latest_week: string | null;
+  releases: MapRelease[];
+};
+export type MapCell = {
+  cell: string;
+  selected: {
+    value: number | null;
+    count: number | null;
+    unit: string;
+    evidence: "insufficient_data" | "limited_evidence" | "sufficient_evidence";
+    status: "observed_dead_zone" | "intermittent" | "mostly_available" | null;
+  };
+};
+export type MapSnapshot = {
+  cells: MapCell[];
+  week: string;
+  unit: string;
+  method: string;
+  limitations: string[];
+  release: MapRelease;
+};
+
+async function publicMapRequest<T>(path: string, signal: AbortSignal): Promise<T> {
+  const origin = apiOrigin();
+  if (!origin) throw new Error("Coverage service settings are missing.");
+  const response = await fetch(origin + "/v1/map/" + path, { credentials: "omit", signal });
+  if (!response.ok) throw new Error("Coverage data could not be loaded.");
+  return response.json();
+}
+
+export function mapCatalog(signal: AbortSignal) {
+  return publicMapRequest<MapCatalog>("areas", signal);
+}
+
+export function mapCells(filters: MapFilters, signal: AbortSignal) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(key, value);
+  }
+  return publicMapRequest<MapSnapshot>("cells?" + query.toString(), signal);
+}

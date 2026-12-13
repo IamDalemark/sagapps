@@ -2,13 +2,43 @@ import { RadioCheck } from "../components/RadioCheck";
 import { Link } from "expo-router";
 import { useSession } from "../features/identity/Session";
 import Mapbox from "@rnmapbox/maps";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { checkService, publicConfig } from "../api";
+import * as Location from "expo-location";
+import { checkService, publicConfig, type MapArea } from "../api";
+import { Overlay, cellPolygons } from "../features/public-map/Overlay";
+import { Legend } from "../features/public-map/Legend";
+import { useMapCatalog, useMapSnapshot } from "../features/public-map/useMapData";
 
-function Basemap() {
+type BasemapProps = {
+  area?: MapArea;
+  shape: ReturnType<typeof cellPolygons>;
+  onSelect: (cell: string) => void;
+};
+
+function Basemap({ area, shape, onSelect }: BasemapProps) {
+  const camera = useRef<Mapbox.Camera>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
+  async function locate() {
+    setLocating(true);
+    setLocationMessage("");
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) {
+        setLocationMessage("Location access was declined. You can keep browsing the map.");
+        return;
+      }
+      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      camera.current?.setCamera({ centerCoordinate: [coords.longitude, coords.latitude], zoomLevel: 14 });
+    } catch {
+      setLocationMessage("Your location could not be found.");
+    } finally {
+      setLocating(false);
+    }
+  }
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<"missing" | "loading" | "ready" | "failed">("loading");
   useEffect(() => {
@@ -53,13 +83,25 @@ function Basemap() {
 
   if (state === "ready") {
     return (
-      <Mapbox.MapView
-        testID="basemap"
-        style={StyleSheet.absoluteFill}
-        onMapLoadingError={() => setState("failed")}
-      >
-        <Mapbox.Camera defaultSettings={{ centerCoordinate: [122.55, 10.72], zoomLevel: 13 }} />
-      </Mapbox.MapView>
+      <>
+        <View style={styles.map}>
+          <Mapbox.MapView
+            testID="basemap"
+            style={StyleSheet.absoluteFill}
+            onMapLoadingError={() => setState("failed")}
+          >
+            <Mapbox.Camera key={area?.area} ref={camera} defaultSettings={{
+              centerCoordinate: area ? [area.center[1], area.center[0]] : [122.55, 10.72],
+              zoomLevel: 13,
+            }} />
+            {shape.features.length > 0 && <Overlay shape={shape} onSelect={onSelect} />}
+          </Mapbox.MapView>
+        </View>
+        <Pressable accessibilityRole="button" disabled={locating} onPress={() => void locate()}>
+          <Text style={styles.retry}>{locating ? "Locating…" : "Locate me"}</Text>
+        </Pressable>
+        {locationMessage ? <Text accessibilityLiveRegion="polite">{locationMessage}</Text> : null}
+      </>
     );
   }
 
@@ -71,7 +113,7 @@ function Basemap() {
       )}
       {state === "failed" && (
         <>
-          <Text style={styles.body}>We couldn’t connect to the map or coverage service.</Text>
+          <Text style={styles.body}>We couldn’t load the basemap.</Text>
           <Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)}>
             <Text style={styles.retry}>Try again</Text>
           </Pressable>
@@ -83,6 +125,16 @@ function Basemap() {
 
 export default function Guest() {
   const { signedIn } = useSession();
+  const catalog = useMapCatalog();
+  const area = catalog.data?.areas[0];
+  const week = catalog.data?.latest_week;
+  const carrier = catalog.data?.carriers.includes("Globe") ? "Globe" : catalog.data?.carriers[0];
+  const snapshot = useMapSnapshot(area && week && carrier
+    ? { area: area.area, week, carrier, metric: "service" }
+    : null);
+  const shape = cellPolygons(snapshot.data ? area?.cells ?? [] : [], snapshot.data?.cells ?? [], "service");
+  const [selected, setSelected] = useState<string>();
+  const selectedCell = snapshot.data?.cells.find(row => row.cell === selected);
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -101,9 +153,16 @@ export default function Guest() {
           </View>
         </View>
         <Text accessibilityRole="header" style={styles.title}>Coverage map</Text>
-        <View style={styles.map}>
-          <Basemap />
-        </View>
+        <Basemap area={area} shape={shape} onSelect={setSelected} />
+        {week && carrier && <Legend week={week} carrier={carrier} metric="service" />}
+        {selectedCell && <Text>{selectedCell.cell} · {selectedCell.selected.value == null
+          ? "Insufficient evidence" : `${selectedCell.selected.value}% observed service failures`}</Text>}
+        {(catalog.failed || snapshot.failed) && (
+          <Pressable accessibilityRole="button" onPress={catalog.failed ? catalog.retry : snapshot.retry}>
+            <Text style={styles.retry}>Coverage unavailable. Try again</Text>
+          </Pressable>
+        )}
+        {catalog.data && !week && <Text>No weekly coverage release is available yet.</Text>}
         <View style={styles.privacy}>
           <Text style={styles.heading}>Location sharing is off</Text>
           <Text style={styles.body}>
