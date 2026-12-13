@@ -62,6 +62,7 @@ it("signs before storage and reopens the same encrypted items with their origina
     envelope: { payload, signature: "3044022001" }, digest: expect.stringMatching(/^0x[\da-f]{64}$/),
   });
   expect(db.execAsync).toHaveBeenCalledWith(expect.stringMatching(/^PRAGMA key = '\d/));
+  expect(db.execAsync).toHaveBeenCalledWith("PRAGMA secure_delete = ON");
   expect(db.closeAsync).toHaveBeenCalledTimes(2);
 });
 

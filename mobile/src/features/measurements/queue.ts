@@ -70,6 +70,8 @@ async function withQueue<T>(
     await db.execAsync(`PRAGMA key = '${key}'`);
     const cipher = await db.getFirstAsync<{ cipher_version: string }>("PRAGMA cipher_version");
     if (!cipher?.cipher_version) throw new Error("Encrypted storage unavailable");
+    // Clear freed content when expired or resolved items leave the encrypted queue.
+    await db.execAsync("PRAGMA secure_delete = ON");
     await db.execAsync("CREATE TABLE IF NOT EXISTS queue (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)");
     const row = await db.getFirstAsync<{ state: string }>("SELECT state FROM queue WHERE id = 1");
     return await apply(row ? JSON.parse(row.state) : null, db, row?.state);
