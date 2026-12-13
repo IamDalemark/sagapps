@@ -428,7 +428,7 @@ Apply the [bounties](../spec/SPEC-bounties.md) specification, including its succ
 
 Apply the [reports](../spec/SPEC-reports.md) specification, including its success criteria and boundaries.
 
-- [ ] **R01 · Approve a release for sale**
+- [x] **R01 · Approve a release for sale**
   - Prerequisites · C04, B03
   - Acceptance · The operator checks the release digest before enabling eligible area-week combinations. Preview uses public evidence only. Empty, delayed or quarantined releases stay unavailable for sale.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`

@@ -40,6 +40,7 @@ pub fn routes_with_clock(clock: Time) -> Router<PgPool> {
         .route("/orders/{id}/simulate", post(simulate))
         .route("/me/orders", get(history::list))
         .route("/admin/entitlements/{id}/revoke", post(revoke))
+        .route("/admin/sales/catalog", post(approve_catalog))
         .layer(Extension(clock))
 }
 
@@ -48,6 +49,7 @@ enum Mutation {
     Quote(catalog::Quote),
     Simulate(Uuid, checkout::Simulation),
     Revoke(Uuid, access::Revocation),
+    ApproveCatalog(catalog::CatalogApproval),
 }
 
 async fn quote(
@@ -79,6 +81,15 @@ async fn revoke(
     mutate(&db, clock, &headers, Mutation::Revoke(id, body)).await
 }
 
+async fn approve_catalog(
+    State(db): State<PgPool>,
+    Extension(clock): Extension<Time>,
+    headers: HeaderMap,
+    Input(body): Input<catalog::CatalogApproval>,
+) -> Response {
+    mutate(&db, clock, &headers, Mutation::ApproveCatalog(body)).await
+}
+
 async fn authorize(db: &PgPool, headers: &HeaderMap, role: &str) -> Result<Uuid, StatusCode> {
     let account = principal(db, headers).await?.account_id;
     roles::require(db, account, role).await?;
@@ -86,7 +97,7 @@ async fn authorize(db: &PgPool, headers: &HeaderMap, role: &str) -> Result<Uuid,
 }
 
 async fn mutate(db: &PgPool, clock: Time, headers: &HeaderMap, action: Mutation) -> Response {
-    let role = if matches!(action, Mutation::Revoke(..)) {
+    let role = if matches!(action, Mutation::Revoke(..) | Mutation::ApproveCatalog(..)) {
         "operator"
     } else {
         "buyer"
@@ -133,6 +144,9 @@ async fn mutate(db: &PgPool, clock: Time, headers: &HeaderMap, action: Mutation)
                         checkout::simulate(tx, caller, id, body, now).await
                     }
                     Mutation::Revoke(id, body) => access::revoke(tx, caller, id, body, now).await,
+                    Mutation::ApproveCatalog(body) => {
+                        catalog::approve_release(tx, caller, body, now).await
+                    }
                 }
             })
         },
