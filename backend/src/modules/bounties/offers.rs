@@ -32,6 +32,10 @@ pub enum OfferError {
     Overlap,
     #[error("insufficient reserved bonus funds")]
     Underfunded,
+    #[error("offer not found")]
+    NotFound,
+    #[error("offer already closed")]
+    AlreadyClosed,
     #[error("database error")]
     Database,
 }
@@ -467,7 +471,7 @@ fn normalize_modalities(raw: Option<Vec<String>>) -> Result<Vec<String>, OfferEr
     Ok(set.into_iter().collect())
 }
 
-fn clean_reason(raw: &str) -> Result<&str, OfferError> {
+pub(super) fn clean_reason(raw: &str) -> Result<&str, OfferError> {
     let trimmed = raw.trim();
     if !(1..=500).contains(&trimmed.chars().count()) || trimmed.chars().any(char::is_control) {
         return Err(OfferError::InvalidInput);
@@ -475,7 +479,7 @@ fn clean_reason(raw: &str) -> Result<&str, OfferError> {
     Ok(trimmed)
 }
 
-async fn audit(
+pub(super) async fn audit(
     tx: &mut Tx<'_>,
     actor: Uuid,
     action: &str,

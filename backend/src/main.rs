@@ -1,5 +1,5 @@
 use sagapps::{
-    modules::{measurements::probes, proofs, verification},
+    modules::{bounties, measurements::probes, proofs, verification},
     platform::{
         chain::{Deployment, LocalChain},
         idempotency, outbox,
@@ -94,6 +94,12 @@ async fn maintain(db: PgPool) {
         {
             eprintln!("coverage publication unavailable");
         }
+        if bounties::maintain_releases(&db, chrono::Utc::now())
+            .await
+            .is_err()
+        {
+            eprintln!("bounty reservation release unavailable");
+        }
         match outbox::alert_count(&db).await {
             Ok(0) => (),
             Ok(count) => eprintln!("outbox deliveries awaiting review: {count}"),
@@ -156,6 +162,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let anchor_worker = tokio::spawn(run_anchors(db.clone()));
     let proof_worker = tokio::spawn(maintain_proofs(db.clone()));
     let verifier = tokio::spawn(verification::run(db.clone()));
+    let bounty_worker = tokio::spawn(bounties::run(db.clone()));
     axum::serve(
         listener,
         sagapps::application(db.clone()).into_make_service_with_connect_info::<SocketAddr>(),
@@ -166,6 +173,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .await?;
     worker.abort();
     verifier.abort();
+    bounty_worker.abort();
     anchor_worker.abort();
     proof_worker.abort();
     db.close().await;

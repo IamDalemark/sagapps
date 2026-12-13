@@ -418,7 +418,7 @@ Apply the [bounties](../spec/SPEC-bounties.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test bounties`
   - Files · `backend/src/modules/bounties/mod.rs`, `backend/src/modules/bounties/matches.rs`, `backend/tests/bounties.rs`
 
-- [ ] **G03 · Close and expose offers**
+- [x] **G03 · Close and expose offers**
   - Prerequisites · G02
   - Acceptance · Public terms reveal no roster. Personal eligibility is owner-only. A safety closure protects prior captures. Release unused reservations only after 72 hours and all earlier decisions are consumed.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test bounties`
