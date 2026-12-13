@@ -21,6 +21,7 @@ rand = "0.8"
 k256 = "0.13"
 p256 = "0.13"
 hex = "0.4"
+alloy = { version = "1", default-features = false, features = ["rpc-client", "reqwest", "sol-types"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -1,3 +1,4 @@
+pub mod chain;
 pub mod http;
 pub mod idempotency;
 pub mod outbox;
