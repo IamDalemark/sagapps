@@ -3,7 +3,7 @@ use serde::Serialize;
 
 pub(super) const MIN_CONTRIBUTORS: usize = 5;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceLevel {
     InsufficientData,
@@ -11,14 +11,14 @@ pub enum EvidenceLevel {
     SufficientEvidence,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 pub struct Metric<T> {
     pub value: Option<T>,
     pub count: Option<usize>,
     pub evidence: EvidenceLevel,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ServiceStatus {
     MostlyAvailable,
@@ -26,7 +26,7 @@ pub enum ServiceStatus {
     ObservedDeadZone,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 pub struct ServiceMetric {
     #[serde(flatten)]
     pub failure_percent: Metric<f64>,
@@ -35,7 +35,7 @@ pub struct ServiceMetric {
     pub failures: Option<usize>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct SliceMetrics {
     pub service: ServiceMetric,
     pub download_mbps: Metric<f64>,

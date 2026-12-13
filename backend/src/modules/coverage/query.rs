@@ -46,10 +46,10 @@ pub struct Summary {
 
 /// One configured area and week. No query can change the cell roster or access raw inputs.
 pub struct AreaCoverage {
-    week: NaiveDate,
-    cells: BTreeSet<String>,
-    slices: BTreeMap<SliceKey, SliceMetrics>,
-    sampled: BTreeSet<(String, String)>,
+    pub(super) week: NaiveDate,
+    pub(super) cells: BTreeSet<String>,
+    pub(super) slices: BTreeMap<SliceKey, SliceMetrics>,
+    pub(super) sampled: BTreeSet<(String, String)>,
 }
 
 impl AreaCoverage {
