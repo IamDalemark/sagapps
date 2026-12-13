@@ -166,7 +166,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test identity`
   - Files · `backend/migrations/0106_erasure.sql`, `backend/src/modules/identity/mod.rs`, `backend/src/modules/identity/erasure.rs`, `backend/src/platform/outbox.rs`, `backend/tests/identity.rs`
 
-- [ ] **I07 · Connect mobile sign-in**
+- [x] **I07 · Connect mobile sign-in**
   - Prerequisites · I02, P10
   - Acceptance · Guest access stays available. Registration, verification, login and logout use the real API. SecureStore rotates credentials and clears them on expiry.
   - Verify · `npm --prefix mobile test -- --runInBand session`
@@ -178,7 +178,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · Run `npm --prefix mobile test -- --runInBand installation` and rebuild on Android. Check a signature before and after reinstall.
   - Files · `mobile/modules/radio/android/src/main/java/expo/modules/radio/RadioModule.kt`, `mobile/modules/radio/android/src/main/java/expo/modules/radio/InstallationKey.kt`, `mobile/modules/radio/index.ts`, `mobile/src/features/identity/installation.ts`, `mobile/src/features/identity/installation.test.ts`
 
-- [ ] **I09 · Expose consent and deletion controls**
+- [x] **I09 · Expose consent and deletion controls**
   - Prerequisites · I06, I08
   - Acceptance · Settings shows collection purpose, costs, retention and erasure limits. Denial preserves guest access. Withdrawal disables work locally and syncs before further uploads.
   - Verify · `npm --prefix mobile test -- --runInBand consent`
@@ -288,7 +288,7 @@ Apply the [buyer-access](../spec/SPEC-buyer-access.md) specification, including 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test buyer_access`
   - Files · `backend/src/modules/buyer_access/mod.rs`, `backend/src/modules/buyer_access/access.rs`, `backend/src/modules/buyer_access/history.rs`, `backend/tests/buyer_access.rs`
 
-- [ ] **B04 · Show simulated checkout**
+- [x] **B04 · Show simulated checkout**
   - Prerequisites · B03, I07
   - Acceptance · Display test-only PHP pricing, allocation terms and quote expiry. Confirm, cancel or retry without entering payment credentials. Record one success after a lost response.
   - Verify · `npm --prefix mobile test -- --runInBand checkout`
