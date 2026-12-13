@@ -2,6 +2,8 @@ package expo.modules.radio
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -68,6 +70,18 @@ class RadioModule : Module() {
         battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) > 0,
         saver
       )
+    }
+    AsyncFunction("collectionNoticeActive") { taskName: String ->
+      val context = appContext.reactContext
+      val manager = context?.getSystemService(NotificationManager::class.java)
+      context != null && manager != null && manager.areNotificationsEnabled() && manager.activeNotifications.any { notice ->
+        val notification = notice.notification
+        val channel = notification.channelId
+        // Expo Location scopes the foreground service channel to app scope and task name.
+        notice.packageName == context.packageName && channel?.endsWith(":$taskName") == true &&
+          (notification.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0 &&
+          (manager.getNotificationChannel(channel)?.importance ?: 0) > NotificationManager.IMPORTANCE_NONE
+      }
     }
     AsyncFunction("diagnose") { includeSignal: Boolean ->
       val context = appContext.reactContext

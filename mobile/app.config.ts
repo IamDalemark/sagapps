@@ -15,6 +15,7 @@ const config: ExpoConfig = {
   platforms: ["android"],
   android: {
     package: "ph.sagapps.pilot",
+    permissions: ["android.permission.POST_NOTIFICATIONS"],
     blockedPermissions: [
       "android.permission.RECORD_AUDIO",
       "android.permission.ACCESS_BACKGROUND_LOCATION",
@@ -23,6 +24,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "@rnmapbox/maps",
+    ["expo-location", { isAndroidForegroundServiceEnabled: true }],
     ["expo-sqlite", { useSQLCipher: true }],
     ["expo-build-properties", { android: { minSdkVersion: 31 } }],
   ],

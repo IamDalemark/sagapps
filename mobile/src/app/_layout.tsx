@@ -1,8 +1,11 @@
 import { SessionProvider, useSession } from "../features/identity/Session";
+import { reconcileBackgroundCollection } from "../features/measurements/background";
+import { BackgroundStop } from "../features/measurements/BackgroundCollection";
 import { startReadingSync } from "../features/measurements/sync";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 
 function ReadingSync() {
   const { signedIn, accessToken } = useSession();
@@ -15,11 +18,20 @@ function ReadingSync() {
 }
 
 export default function Layout() {
+  useEffect(() => {
+    const reconcile = () => { void reconcileBackgroundCollection().catch(() => undefined); };
+    reconcile();
+    const appState = AppState.addEventListener("change", state => {
+      if (state === "active") reconcile();
+    });
+    return () => appState.remove();
+  }, []);
   return (
     <SessionProvider>
       <ReadingSync />
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
+      <BackgroundStop />
     </SessionProvider>
   );
 }

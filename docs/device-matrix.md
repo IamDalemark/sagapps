@@ -13,3 +13,9 @@ The one-shot diagnostic reads on demand. It does not create a measurement, infer
 ## Installation signing
 
 Two clean installs of the dedicated Android instrumentation APK on the Small_Phone API 36 emulator each began without an existing Keystore alias. Within each installation the public key stayed stable and the signature verified. The Android debug assembly and radio unit tests passed. This checks the key lifecycle on the emulator. A physical-device assessment is still open.
+
+## Background collection
+
+Automated checks exercised explicit start, permission denial, separate speed-test consent, 30-minute spacing across a JavaScript restart, withdrawal during capture, remote revocation and stale task cleanup. The Android debug manifest includes the location foreground service and its permissions. While the service runs, the Android notification opens Sagapps, where the Stop control stays visible across screens.
+
+On each physical model, verify that a user can start collection while Sagapps is visible, send the app to the background, reopen it through the notification and stop before any new capture or probe. Then force-stop and relaunch. Confirm that the last saved reading is still shown in Manila time, the service stays stopped, and an explicit restart respects any remaining part of the 30-minute interval. Both models are pending.

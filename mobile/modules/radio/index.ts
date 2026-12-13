@@ -58,3 +58,14 @@ export async function powerAllowed(): Promise<boolean> {
     return false;
   }
 }
+
+export async function collectionNoticeActive(taskName: string): Promise<boolean> {
+  try {
+    const adapter = requireOptionalNativeModule<{
+      collectionNoticeActive(taskName: string): Promise<boolean>;
+    }>("SagappsRadio");
+    return !!adapter && await adapter.collectionNoticeActive(taskName);
+  } catch {
+    return false;
+  }
+}

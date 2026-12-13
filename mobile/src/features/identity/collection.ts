@@ -13,6 +13,7 @@ export type Member = { id: string; enrolled: boolean; consent: Consent; maskedWa
 type Collection = { stop(): void; discard(): Promise<void> | void };
 
 const workers = new Set<Collection>();
+const memberListeners = new Set<(member: Member) => void>();
 let generation = 0;
 const blocked = new Set<string>();
 
@@ -20,6 +21,16 @@ const blocked = new Set<string>();
 export function bindCollection(worker: Collection) {
   workers.add(worker);
   return () => { workers.delete(worker); };
+}
+
+export function subscribeMember(listener: (member: Member) => void) {
+  memberListeners.add(listener);
+  return () => { memberListeners.delete(listener); };
+}
+
+function publishMember(member: Member) {
+  for (const listener of memberListeners) listener(member);
+  return member;
 }
 
 export async function pauseAndDiscard() {
@@ -69,7 +80,7 @@ export async function loadMember(token: string, expectedId?: string): Promise<Me
   }
   // Keep private account fields out of UI state.
   const maskedWallet = readMaskedWallet(profile.wallet);
-  return { id, enrolled, consent, ...(maskedWallet !== undefined ? { maskedWallet } : {}) };
+  return publishMember({ id, enrolled, consent, ...(maskedWallet !== undefined ? { maskedWallet } : {}) });
 }
 
 export async function withdraw(id: string, accessToken: () => Promise<string | null>) {
@@ -91,7 +102,7 @@ export async function saveConsent(member: Member, choices: typeof off, token: st
   await ensureInstallation(member.id, token);
   if (version !== generation) throw new Error("Collection paused");
   const consent = await update(token, { ...choices, revision: member.consent.revision });
-  return { ...member, consent };
+  return publishMember({ ...member, consent });
 }
 
 export async function beforeUpload(id: string, revision: number, token: string) {

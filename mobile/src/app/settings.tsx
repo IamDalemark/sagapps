@@ -6,6 +6,7 @@ import { Consent } from "../features/identity/Consent";
 import { deleteMember, loadMember, type Member } from "../features/identity/collection";
 import { useSession } from "../features/identity/Session";
 import { Wallet } from "../features/identity/Wallet";
+import { BackgroundCollection } from "../features/measurements/BackgroundCollection";
 
 export default function Settings() {
   const { signedIn, busy, accessToken, removeSession } = useSession();
@@ -77,6 +78,7 @@ export default function Settings() {
                 current?.id === saved.id ? { ...saved, maskedWallet: current.maskedWallet } : current
               )} />
             )}
+            {!deleting && <BackgroundCollection member={member} accessToken={accessToken} />}
             {!deleting && (
               <Wallet key={member.id} memberId={member.id}
                 initialWallet={member.maskedWallet} accessToken={accessToken}
