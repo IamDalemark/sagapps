@@ -1,0 +1,76 @@
+# Run on a disposable Android API 31+ emulator with a fresh enrolled local account.
+appId: ph.sagapps.pilot
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: disabled
+- launchApp:
+    permissions:
+      android.permission.ACCESS_COARSE_LOCATION: allow
+      android.permission.ACCESS_FINE_LOCATION: allow
+      android.permission.READ_PHONE_STATE: allow
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "Open React Native dev menu"
+    commands:
+      - tapOn: "Close"
+- openLink: "sagapps://account"
+- tapOn: "Email"
+- inputText: ${MAESTRO_MEASURE_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_MEASURE_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- tapOn: "Collection & privacy settings"
+- scrollUntilVisible:
+    element:
+      text: "Manual measurements"
+    direction: DOWN
+- tapOn: "Manual measurements"
+- scrollUntilVisible:
+    element:
+      text: "Save choices"
+    direction: DOWN
+- tapOn: "Save choices"
+- assertVisible: "Choices saved."
+- openLink: "sagapps://measure"
+- assertVisible: "Check signal"
+- setAirplaneMode: enabled
+- setLocation:
+    latitude: 10.72
+    longitude: 122.54
+- tapOn: "Check signal"
+- extendedWaitUntil:
+    visible: "The phone couldn’t identify an eligible mobile network."
+    timeout: 30000
+- assertNotVisible: ".*No service observed.*"
+- assertNotVisible: ".*Queued for sync.*"
+- setAirplaneMode: disabled
+- runFlow:
+    when:
+      visible: "Open React Native dev menu"
+    commands:
+      - tapOn: "Close"
+- openLink: "sagapps://history"
+- runFlow:
+    when:
+      visible: "Couldn’t open history. Try again"
+    commands:
+      - tapOn: "Couldn’t open history. Try again"
+- assertVisible: "0 queued · 0 expired · 0 discarded"
+- assertVisible: "No accepted readings yet."
+- openLink: "sagapps://settings"
+- scrollUntilVisible:
+    element:
+      text: "Withdraw consent"
+    direction: DOWN
+- tapOn: "Withdraw consent"
+- assertVisible: "Collection is off. Queued measurements were discarded."
+- openLink: "sagapps://measure"
+- assertVisible: "Manage collection permissions"
+- assertNotVisible: "Run short speed test"

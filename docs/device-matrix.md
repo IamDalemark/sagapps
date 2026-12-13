@@ -19,3 +19,9 @@ Two clean installs of the dedicated Android instrumentation APK on the Small_Pho
 Automated checks exercised explicit start, permission denial, separate speed-test consent, 30-minute spacing across a JavaScript restart, withdrawal during capture, remote revocation and stale task cleanup. The Android debug manifest includes the location foreground service and its permissions. While the service runs, the Android notification opens Sagapps, where the Stop control stays visible across screens.
 
 On each physical model, verify that a user can start collection while Sagapps is visible, send the app to the background, reopen it through the notification and stop before any new capture or probe. Then force-stop and relaunch. Confirm that the last saved reading is still shown in Manila time, the service stays stopped, and an explicit restart respects any remaining part of the 30-minute interval. Both models are pending.
+
+## Measurement rehearsal
+
+Maestro passed the airplane-mode and withdrawal flow on a disposable Pixel 9 Android 16 emulator with a synthetic enrolled account and the local HTTPS API. Measure rejected the airplane-mode observation. History showed an empty queue and no accepted readings. The local database reported zero readings and zero probe sessions for the account. After withdrawal, Measure directed the contributor to Settings and hid the speed-test action.
+
+The synthetic radio cases cover Wi-Fi, disabled data and transport changes. The local suite also covers lost-response retry with the original reading and H3-only payloads. Verify those cases and inspect stored queue contents on the physical models before closing M12. Run the emulator flow with a fresh enrolled local account and supply its synthetic credentials through `MAESTRO_MEASURE_EMAIL` and `MAESTRO_MEASURE_PASSWORD`.

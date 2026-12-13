@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "outageInterruptions": [
+    { "state": "airplane_mode" },
+    { "state": "data_disabled" },
+    { "state": "unavailable" },
+    { "state": "roaming" },
+    { "route": "wifi" },
+    { "route": "vpn" },
+    { "route": "unknown" },
+    { "homeOperator": null },
+    { "operator": "unrecognized" },
+    { "simReady": false },
+    { "routeToken": "route-2" }
+  ]
+}

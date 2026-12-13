@@ -1,4 +1,5 @@
 import * as Location from "expo-location";
+import fixture from "../../../../fixtures/radio.json";
 import { diagnoseRadio, powerAllowed, type RadioDiagnostic } from "../../../modules/radio";
 import { canCapture } from "../identity/collection";
 import { capture, resetCaptureEvidence, type CaptureOptions } from "./capture";
@@ -57,11 +58,7 @@ it("requires distinct observations at least 30 seconds apart and produces one ca
   expect(await outage()).toBeNull();
 });
 
-it.each([
-  { state: "airplane_mode" }, { state: "data_disabled" }, { state: "unavailable" },
-  { state: "roaming" }, { route: "wifi" }, { route: "vpn" }, { route: "unknown" },
-  { homeOperator: null }, { operator: "unrecognized" }, { simReady: false }, { routeToken: "route-2" },
-] satisfies Partial<RadioDiagnostic>[])("breaks an outage sequence on %j", async fields => {
+it.each(fixture.outageInterruptions as Partial<RadioDiagnostic>[])("breaks an outage sequence on %j", async fields => {
   expect(await outage()).toBeNull();
   jest.advanceTimersByTime(30_000);
   diagnose.mockResolvedValueOnce({ ...offline, ...fields });
