@@ -248,7 +248,7 @@ Apply the [measurements](../spec/SPEC-measurements.md) specification, including 
   - Verify · `npm --prefix mobile test -- --runInBand sync`
   - Files · `mobile/src/features/measurements/sync.ts`, `mobile/src/features/measurements/sync.test.ts`, `mobile/src/features/measurements/queue.ts`, `mobile/src/api.ts`
 
-- [ ] **M10 · Deliver manual measurement and history**
+- [x] **M10 · Deliver manual measurement and history**
   - Prerequisites · M09
   - Acceptance · Measure shows optional context, projected cost and remaining budget. History separates queued, discarded and accepted readings. Reopening the app recovers pending sync.
   - Verify · `npm --prefix mobile test -- --runInBand manual`

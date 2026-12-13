@@ -88,13 +88,19 @@ export default function Account() {
           <Text accessibilityRole="header" style={s.title}>{steps[step].title}</Text>
           <Text style={s.body}>
             {verifying ? "Enter the six-digit code sent to your email. It expires in 10 minutes."
-              : step === "logout" ? "You’re signed in. Location sharing is off."
+              : step === "logout" ? "Manage your measurements and collection choices."
               : "You can browse the map as a guest. Signing in keeps location sharing off."}
           </Text>
         </View>
         {!apiOrigin() ? <Text style={s.error}>Account service unavailable in this build.</Text> : (
           <View style={s.form}>
-            {step === "logout" && <Link style={s.link} href="/settings">Collection & privacy settings</Link>}
+            {step === "logout" && (
+              <View style={s.links}>
+                <Link style={s.link} href="/measure">Measure</Link>
+                <Link style={s.link} href="/history">History</Link>
+                <Link style={s.link} href="/settings">Collection & privacy settings</Link>
+              </View>
+            )}
             {step !== "logout" && (
               <>
                 <Text style={s.label}>Email</Text>
