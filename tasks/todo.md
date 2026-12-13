@@ -508,7 +508,7 @@ Apply the [rewards](../spec/SPEC-rewards.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
   - Files · `backend/migrations/0611_ledger.sql`, `backend/src/lib.rs`, `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/ledger.rs`, `backend/tests/rewards.rs`
 
-- [ ] **L02 · Apply base and bonus decisions**
+- [x] **L02 · Apply base and bonus decisions**
   - Prerequisites · L01
   - Acceptance · Events can arrive in either order. Wait for the bonus disposition. Enforce one routine slot per cell, carrier and band with four per day. A qualifying bonus remains payable beyond the routine cap.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`

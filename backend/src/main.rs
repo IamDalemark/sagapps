@@ -1,5 +1,5 @@
 use sagapps::{
-    modules::{bounties, measurements::probes, proofs, verification},
+    modules::{bounties, measurements::probes, proofs, rewards, verification},
     platform::{
         chain::{Deployment, LocalChain},
         idempotency, outbox,
@@ -148,7 +148,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     sqlx::query(
         "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health,
          decisions, peer_matches, verified_facts, review_actions, verification_incidents,
-         proof_batches, proof_references, batch_members, anchor_attempts LIMIT 0",
+         proof_batches, proof_references, batch_members, anchor_attempts,
+         reward_inputs, earning_decisions, ledger_entries LIMIT 0",
     )
     .execute(&db)
     .await
@@ -163,6 +164,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let proof_worker = tokio::spawn(maintain_proofs(db.clone()));
     let verifier = tokio::spawn(verification::run(db.clone()));
     let bounty_worker = tokio::spawn(bounties::run(db.clone()));
+    let rewards_worker = tokio::spawn(rewards::run(db.clone()));
     axum::serve(
         listener,
         sagapps::application(db.clone()).into_make_service_with_connect_info::<SocketAddr>(),
@@ -174,6 +176,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     worker.abort();
     verifier.abort();
     bounty_worker.abort();
+    rewards_worker.abort();
     anchor_worker.abort();
     proof_worker.abort();
     db.close().await;
