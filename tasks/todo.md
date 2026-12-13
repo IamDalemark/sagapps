@@ -338,7 +338,7 @@ Apply the [coverage](../spec/SPEC-coverage.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`
   - Files · `backend/src/lib.rs`, `backend/src/modules/coverage/mod.rs`, `backend/src/modules/coverage/slices.rs`, `backend/tests/coverage.rs`
 
-- [ ] **C02 · Suppress sparse slices**
+- [x] **C02 · Suppress sparse slices**
   - Prerequisites · C01
   - Acceptance · Empty, two-person and four-person groups expose identical unknown results. Five failures show 100% with no speed. Check exact 20% and 80% thresholds and separate signal types.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`

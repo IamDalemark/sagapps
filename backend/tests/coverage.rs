@@ -1,8 +1,12 @@
 use chrono::{DateTime, Duration, Utc};
 use sagapps::{
-    modules::{coverage::reduce_verified, verification::VerifiedFact},
+    modules::{
+        coverage::{reduce_verified, summarize},
+        verification::VerifiedFact,
+    },
     platform::policy::{manila_band, manila_week},
 };
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 fn reading(id: u128, account: u128, captured_at: DateTime<Utc>) -> VerifiedFact {
@@ -111,4 +115,102 @@ fn slices_exact_manila_week_band_cell_carrier_and_context() {
             .all(|row| row.key.week.to_string() == "2026-12-14")
     );
     assert!(rows.iter().all(|row| row.service_available == [false]));
+}
+
+#[test]
+fn missing_and_sparse_slices_have_identical_public_values() {
+    let at: DateTime<Utc> = "2026-12-13T16:05:00Z".parse().unwrap();
+    let missing = serde_json::to_value(summarize(None)).unwrap();
+    for count in [2, 4] {
+        let facts: Vec<_> = (1..=count).map(|id| reading(id, id, at)).collect();
+        let rows = reduce_verified(&facts);
+        assert_eq!(
+            serde_json::to_value(summarize(rows.first())).unwrap(),
+            missing
+        );
+    }
+    assert_eq!(
+        missing["service"],
+        json!({
+            "value": null, "count": null, "status": null, "evidence": "insufficient_data",
+        })
+    );
+    assert_eq!(missing["download_mbps"]["count"], Value::Null);
+    assert_eq!(missing["lte_rsrp_dbm"]["value"], Value::Null);
+    assert_eq!(missing["nr_ss_rsrp_dbm"]["value"], Value::Null);
+}
+
+#[test]
+fn publishes_exact_service_thresholds_and_only_independently_eligible_metrics() {
+    let at: DateTime<Utc> = "2026-12-13T16:05:00Z".parse().unwrap();
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../fixtures/coverage.json")).unwrap();
+    for row in vectors["service"].as_array().unwrap() {
+        let values = row["available"].as_array().unwrap();
+        let facts: Vec<_> = values
+            .iter()
+            .enumerate()
+            .map(|(i, value)| {
+                let id = i as u128 + 1;
+                let mut fact = reading(id, id, at);
+                if value.as_bool().unwrap() {
+                    active(&mut fact, 4000, "lte_rsrp", -90);
+                }
+                fact
+            })
+            .collect();
+        let rows = reduce_verified(&facts);
+        let published = serde_json::to_value(summarize(rows.first())).unwrap();
+        assert_eq!(published["service"]["status"], row["status"]);
+        assert!(
+            (published["service"]["value"].as_f64().unwrap() - row["percent"].as_f64().unwrap())
+                .abs()
+                < 1e-12
+        );
+        assert_eq!(published["service"]["count"], values.len());
+        assert_eq!(published["service"]["evidence"], "limited_evidence");
+        if values.len() == 5 {
+            assert_eq!(published["download_mbps"]["value"], Value::Null);
+        }
+    }
+}
+
+#[test]
+fn does_not_mix_signal_types_and_rounds_even_medians_after_reduction() {
+    let at: DateTime<Utc> = "2026-12-13T16:05:00Z".parse().unwrap();
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../fixtures/coverage.json")).unwrap();
+    let mut facts: Vec<_> = vectors["active"]["downloadKbps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, value)| {
+            let id = i as u128 + 1;
+            let mut fact = reading(id, id, at);
+            active(
+                &mut fact,
+                value.as_i64().unwrap(),
+                "lte_rsrp",
+                -100 + i as i16,
+            );
+            fact.latency_ms = Some(30 + i as i32);
+            fact
+        })
+        .collect();
+    let mut nr = reading(6, 6, at);
+    active(&mut nr, 5100, "nr_ss_rsrp", -91);
+    nr.latency_ms = Some(35);
+    let five = serde_json::to_value(summarize(reduce_verified(&facts).first())).unwrap();
+    assert_eq!(
+        five["download_mbps"]["value"],
+        vectors["active"]["medianMbps"]
+    );
+    facts.push(nr);
+    let six = serde_json::to_value(summarize(reduce_verified(&facts).first())).unwrap();
+    assert_eq!(six["download_mbps"]["value"], 5.1);
+    assert_eq!(six["latency_ms"]["value"], 33);
+    assert_eq!(six["lte_rsrp_dbm"]["count"], 5);
+    assert_eq!(six["lte_rsrp_dbm"]["value"], -98.0);
+    assert_eq!(six["nr_ss_rsrp_dbm"]["value"], Value::Null);
 }

@@ -1,5 +1,7 @@
+mod metrics;
 mod slices;
 
+pub use metrics::{EvidenceLevel, Metric, ServiceMetric, ServiceStatus, SliceMetrics, summarize};
 pub use slices::{SliceInputs, SliceKey, reduce_verified};
 
 use crate::modules::verification::verified_for_area_week;
