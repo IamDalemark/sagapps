@@ -181,8 +181,8 @@ async fn receive(
     // Keep the unique reading and its consumed probe in one savepoint.
     let mut row = tx.begin().await?;
     let inserted = sqlx::query(
-        "INSERT INTO readings(id,account_id,installation_id,captured_at,cell,area,carrier,context,band,outcome,digest,payload,signature)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO readings(id,account_id,installation_id,captured_at,cell,area,carrier,context,band,outcome,digest,payload,signature,received_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT(id) DO NOTHING",
     )
     .bind(id)
     .bind(account)
@@ -197,6 +197,7 @@ async fn receive(
     .bind(&digest)
     .bind(payload)
     .bind(der)
+    .bind(now)
     .execute(&mut *row)
     .await?;
     if inserted.rows_affected() == 0 {

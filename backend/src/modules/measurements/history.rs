@@ -1,4 +1,11 @@
-use crate::{modules::identity::sessions::principal, platform::http::Page};
+use super::envelope::{Observation, verify_signature};
+use crate::{
+    modules::identity::sessions::principal,
+    platform::{
+        http::Page,
+        policy::{keccak256, manila_band, parent_area},
+    },
+};
 use axum::{
     Json,
     extract::State,
@@ -62,6 +69,8 @@ pub struct ProbeEvidence {
     pub upload_started_at: DateTime<Utc>,
     pub uploaded_at: DateTime<Utc>,
     pub upload_bytes: i32,
+    pub endpoint_healthy: Option<bool>,
+    pub overlaps_or_repeats: bool,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -82,6 +91,34 @@ pub struct Evidence {
     pub policy_version: String,
     pub payload: Value,
     pub probe: Option<SqlJson<ProbeEvidence>>,
+    pub installation_account: Uuid,
+    signature: Vec<u8>,
+    public_key: Vec<u8>,
+}
+
+impl Evidence {
+    pub(crate) fn observation(&self) -> Option<Observation> {
+        let observation: Observation = serde_json::from_value(self.payload.clone()).ok()?;
+        observation.validate(&self.payload).ok()?;
+        let area = observation.cell.parse().ok().and_then(parent_area)?;
+        // PostgreSQL stores microseconds while the signed wire time may include nanoseconds.
+        (observation.reading_id == self.id
+            && observation.installation_id == self.installation_id
+            && observation.captured_at.timestamp_micros() == self.captured_at.timestamp_micros()
+            && observation.cell == self.cell
+            && area.to_string() == self.area
+            && observation.carrier == self.carrier
+            && observation.context == self.context
+            && observation.outcome == self.outcome
+            && observation.consent_revision == self.consent_revision
+            && self.band == manila_band(observation.captured_at) as i16)
+            .then_some(observation)
+    }
+
+    pub(crate) fn valid_signature(&self) -> bool {
+        keccak256(&self.payload).is_ok_and(|digest| digest == self.digest)
+            && verify_signature(&self.payload, &self.public_key, &self.signature).is_some()
+    }
 }
 
 /// Resolve an accepted reading for internal verification, including its server receipt.
@@ -92,15 +129,25 @@ pub async fn evidence<'e>(
     sqlx::query_as(
         "SELECT r.id,r.account_id,r.installation_id,r.captured_at,r.received_at,
                 r.cell,r.area,r.carrier,r.context,r.band,r.outcome,r.digest,r.payload,
-                c.revision AS consent_revision,c.policy_version,
+                coalesce(c.revision,0) AS consent_revision,coalesce(c.policy_version,'') AS policy_version,
+                i.account_id AS installation_account,i.public_key,r.signature,
                 CASE WHEN p.id IS NOT NULL THEN jsonb_build_object(
                     'id',p.id,'started_at',p.started_at,'pings',p.pings,
                     'downloaded_at',p.downloaded_at,'download_bytes',p.download_bytes,
                     'upload_started_at',p.upload_started_at,'uploaded_at',p.uploaded_at,
-                    'upload_bytes',p.upload_bytes) END AS probe
+                    'upload_bytes',p.upload_bytes,
+                    'endpoint_healthy',(SELECT healthy FROM probe_health
+                        WHERE sampled_at BETWEEN p.started_at-interval '2 minutes' AND p.uploaded_at
+                        ORDER BY sampled_at DESC LIMIT 1),
+                    'overlaps_or_repeats',EXISTS (
+                        SELECT FROM probe_sessions other WHERE other.installation_id=p.installation_id
+                        AND other.id<>p.id AND other.uploaded_at IS NOT NULL
+                        AND ((other.started_at<p.uploaded_at AND other.uploaded_at>p.started_at)
+                            OR other.pings=p.pings))) END AS probe
          FROM readings r
-         JOIN consent_revisions c ON c.account_id=r.account_id
-            AND c.revision=(r.payload->>'consent_revision')::bigint
+         JOIN installations i ON i.id=r.installation_id
+         LEFT JOIN consent_revisions c ON c.account_id=r.account_id
+            AND c.revision::text=(r.payload->>'consent_revision')
          LEFT JOIN probe_sessions p ON p.reading_id=r.id
          WHERE r.id=$1",
     )

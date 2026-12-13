@@ -3,6 +3,7 @@ pub mod modules {
     pub mod buyer_access;
     pub mod identity;
     pub mod measurements;
+    pub mod verification;
 }
 
 use axum::{Json, Router, routing::get};

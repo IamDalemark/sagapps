@@ -298,7 +298,7 @@ Apply the [buyer-access](../spec/SPEC-buyer-access.md) specification, including 
 
 Apply the [verification](../spec/SPEC-verification.md) specification, including its success criteria and boundaries.
 
-- [ ] **V01 · Screen incoming observations**
+- [x] **V01 · Screen incoming observations**
   - Prerequisites · M03
   - Acceptance · Consume accepted evidence idempotently. Distinguish invalid shape, suspicious patterns and plausible slow results. Store a pending, flagged or rejected decision with a reason.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`

@@ -39,11 +39,17 @@ pub struct Observation {
 
 impl Observation {
     pub fn parse(raw: &RawValue, payload: &Value) -> Result<Self, &'static str> {
+        // Decode the original JSON again so duplicate keys fail typed validation.
+        let obs: Self = serde_json::from_str(raw.get()).map_err(|_| "invalid_shape")?;
+        obs.validate(payload)?;
+        Ok(obs)
+    }
+
+    pub(super) fn validate(&self, payload: &Value) -> Result<(), &'static str> {
         if payload.as_object().map(|obj| obj.len()) != Some(19) {
             return Err("invalid_shape");
         }
-        // Decode the original JSON again so duplicate keys fail typed validation.
-        let obs: Self = serde_json::from_str(raw.get()).map_err(|_| "invalid_shape")?;
+        let obs = self;
         if obs.reading_id.is_nil()
             || obs.installation_id.is_nil()
             || obs.consent_revision < 1
@@ -106,17 +112,21 @@ impl Observation {
         if !valid {
             return Err("invalid_metrics");
         }
-        Ok(obs)
+        Ok(())
     }
 }
 
 impl Envelope<'_> {
     pub fn verify(&self, payload: &Value, public_key: &[u8]) -> Option<Vec<u8>> {
-        let data = canonical_json(payload).ok()?;
-        let key = VerifyingKey::from_sec1_bytes(public_key).ok()?;
         let der = hex::decode(&self.signature).ok()?;
-        let sig = Signature::from_der(&der).ok()?;
-        key.verify(data.as_bytes(), &sig).ok()?;
+        verify_signature(payload, public_key, &der)?;
         Some(der)
     }
+}
+
+pub(super) fn verify_signature(payload: &Value, public_key: &[u8], der: &[u8]) -> Option<()> {
+    let data = canonical_json(payload).ok()?;
+    let key = VerifyingKey::from_sec1_bytes(public_key).ok()?;
+    let sig = Signature::from_der(der).ok()?;
+    key.verify(data.as_bytes(), &sig).ok()
 }

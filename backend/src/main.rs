@@ -1,5 +1,5 @@
 use sagapps::{
-    modules::measurements::probes,
+    modules::{measurements::probes, verification},
     platform::{idempotency, outbox},
 };
 use sqlx::{PgPool, postgres::PgConnectOptions};
@@ -62,16 +62,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if !addr.ip().is_loopback() {
         return Err("serve on loopback behind local HTTPS only".into());
     }
-    sqlx::query("SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health LIMIT 0")
-        .execute(&db)
-        .await
-        .map_err(|_| "run sagapps migrate first")?;
+    sqlx::query(
+        "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health, decisions LIMIT 0",
+    )
+    .execute(&db)
+    .await
+    .map_err(|_| "run sagapps migrate first")?;
     if let Ok(raw) = env::var("SAGAPPS_OPERATOR_ID") {
         sagapps::modules::identity::roles::seed(&db, raw.parse()?).await?;
     }
     let listener = TcpListener::bind(addr).await?;
     eprintln!("Sagapps listening on {}", listener.local_addr()?);
     let worker = tokio::spawn(maintain(db.clone()));
+    let verifier = tokio::spawn(verification::run(db.clone()));
     axum::serve(
         listener,
         sagapps::application(db.clone()).into_make_service_with_connect_info::<SocketAddr>(),
@@ -81,6 +84,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     })
     .await?;
     worker.abort();
+    verifier.abort();
     db.close().await;
     Ok(())
 }

@@ -1,0 +1,94 @@
+mod screen;
+
+use crate::{
+    modules::measurements::evidence,
+    platform::{
+        outbox,
+        policy::{Clock, SystemClock},
+    },
+};
+use chrono::Duration;
+use serde::Deserialize;
+use sqlx::{PgPool, Postgres, Transaction};
+use std::time::Duration as Wait;
+use uuid::Uuid;
+
+const CONSUMER: &str = "verification";
+const TOPIC: &str = "ReadingAccepted";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Accepted {
+    version: u8,
+    reading_id: Uuid,
+}
+
+/// Returns true after claiming a delivery, including one whose reading was erased.
+pub async fn process_next(db: &PgPool, clock: &dyn Clock) -> Result<bool, sqlx::Error> {
+    let Some(lease) = outbox::lease(db, TOPIC, CONSUMER).await? else {
+        return Ok(false);
+    };
+    if let Err(error) = apply(db, clock, &lease).await {
+        outbox::fail(db, &lease).await?;
+        return Err(error);
+    }
+    Ok(true)
+}
+
+async fn apply(db: &PgPool, clock: &dyn Clock, lease: &outbox::Lease) -> Result<(), sqlx::Error> {
+    let Some(mut tx) = outbox::begin_effect(db, lease).await? else {
+        return Ok(());
+    };
+    if let Err(error) = consume(&mut tx, clock, lease).await {
+        tx.rollback().await?;
+        return Err(error);
+    }
+    tx.commit().await
+}
+
+async fn consume(
+    tx: &mut Transaction<'_, Postgres>,
+    clock: &dyn Clock,
+    lease: &outbox::Lease,
+) -> Result<(), sqlx::Error> {
+    let accepted: Accepted = serde_json::from_value(lease.payload.clone())
+        .map_err(|_| sqlx::Error::Protocol("invalid ReadingAccepted event".into()))?;
+    if accepted.version != 1 || lease.business_key != accepted.reading_id.to_string() {
+        return Err(sqlx::Error::Protocol(
+            "invalid ReadingAccepted version or key".into(),
+        ));
+    }
+    let Some(observation) = evidence(&mut **tx, accepted.reading_id).await? else {
+        return Ok(());
+    };
+    let screened = screen::screen(&observation);
+    sqlx::query(
+        "WITH inserted AS (
+            INSERT INTO decisions(reading_id,state,reason,deadline,revision,decided_at)
+            VALUES ($1,$2,$3,$4,1,$5)
+            ON CONFLICT(reading_id) DO NOTHING
+            RETURNING reading_id,revision,state,reason,decided_at
+         )
+         INSERT INTO decision_history(reading_id,revision,state,reason,decided_at)
+         SELECT reading_id,revision,state,reason,decided_at FROM inserted",
+    )
+    .bind(observation.id)
+    .bind(screened.state)
+    .bind(screened.reason)
+    .bind(observation.captured_at + Duration::hours(72))
+    .bind(clock.now())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub async fn run(db: PgPool) {
+    loop {
+        match process_next(&db, &SystemClock).await {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(_) => eprintln!("verification delivery failed"),
+        }
+        tokio::time::sleep(Wait::from_secs(1)).await;
+    }
+}

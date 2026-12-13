@@ -3,6 +3,7 @@ mod history;
 mod ingest;
 pub mod probes;
 
+pub(crate) use envelope::Observation;
 pub use history::{Evidence, ProbeEvidence, evidence};
 
 use axum::{
