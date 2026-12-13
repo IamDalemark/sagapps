@@ -14,6 +14,19 @@ const UPLOAD: i16 = 4;
 const LATENCY: i16 = 8;
 const SIGNAL: i16 = 16;
 
+pub(super) fn eligible_fields(mask: i16) -> Vec<&'static str> {
+    [
+        (SERVICE, "service_available"),
+        (DOWNLOAD, "download_kbps"),
+        (UPLOAD, "upload_kbps"),
+        (LATENCY, "latency_ms"),
+        (SIGNAL, "signal_dbm"),
+    ]
+    .into_iter()
+    .filter_map(|(bit, name)| (mask & bit != 0).then_some(name))
+    .collect()
+}
+
 #[derive(Debug, sqlx::FromRow)]
 pub struct VerifiedFact {
     pub reading_id: Uuid,

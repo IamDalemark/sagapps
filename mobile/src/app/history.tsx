@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMeasurementAccess } from "../features/measurements/access";
 import { pending, queueSummary, type QueueScope } from "../features/measurements/queue";
+import { Decision } from "../features/verification/Decision";
 
 type Accepted = { reading_id: string; captured_at: string; carrier: string; radio: string; outcome: string };
 const outcome: Record<string, string> = { measured: "Speed test", signal_only: "Signal reading", no_service: "No service observed" };
@@ -116,7 +117,12 @@ function Readings({ scope, bearer }: { scope: QueueScope; bearer(): Promise<stri
         <Text accessibilityRole="header" style={s.heading}>Accepted by the service</Text>
         {unavailable && <Text style={s.body}>Reconnect to refresh accepted readings.</Text>}
         {accepted?.length === 0 && <Text style={s.body}>No accepted readings yet.</Text>}
-        {accepted?.map(item => <Reading key={item.reading_id} item={item} />)}
+        {accepted?.map(item => (
+          <View key={item.reading_id}>
+            <Reading item={item} />
+            <Decision scope={scope} readingId={item.reading_id} accessToken={bearer} />
+          </View>
+        ))}
         {cursor && <Pressable accessibilityRole="button" disabled={busy} onPress={() => load(cursor)}>
           <Text style={s.link}>Load older readings</Text>
         </Pressable>}

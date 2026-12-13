@@ -1,6 +1,7 @@
 mod expiry;
 mod facts;
 mod matching;
+mod owner;
 mod review;
 mod screen;
 
@@ -25,7 +26,7 @@ const CONSUMER: &str = "verification";
 const TOPIC: &str = "ReadingAccepted";
 
 pub fn routes() -> axum::Router<PgPool> {
-    review::routes()
+    review::routes().merge(owner::routes())
 }
 
 #[derive(Deserialize)]

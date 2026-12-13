@@ -322,7 +322,7 @@ Apply the [verification](../spec/SPEC-verification.md) specification, including 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`
   - Files · `backend/src/modules/verification/mod.rs`, `backend/src/modules/verification/review.rs`, `backend/src/modules/verification/expiry.rs`, `backend/src/platform/outbox.rs`, `backend/tests/verification.rs`
 
-- [ ] **V05 · Explain decisions in History**
+- [x] **V05 · Explain decisions in History**
   - Prerequisites · V04, M10
   - Acceptance · The owner sees status, fields, deadline and reason without peer details. Replaying the two-phone fixture in reverse order leaves one decision per ID and the same field masks.
   - Verify · Run `cargo test --manifest-path backend/Cargo.toml --locked --test verification` and `npm --prefix mobile test -- --runInBand decision`.
