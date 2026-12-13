@@ -1,4 +1,5 @@
 pub mod comparison;
+pub mod csv;
 mod preview;
 pub mod runs;
 
@@ -21,5 +22,6 @@ pub fn routes_with_clock(clock: Arc<dyn Clock>) -> Router<PgPool> {
         .route("/reports/preview", get(preview::get))
         .route("/reports", post(runs::create).get(runs::list))
         .route("/reports/{id}", get(runs::get))
+        .route("/reports/{id}/csv", get(csv::download))
         .layer(Extension(clock))
 }

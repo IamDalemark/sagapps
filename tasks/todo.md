@@ -446,7 +446,7 @@ Apply the [reports](../spec/SPEC-reports.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`
   - Files · `backend/migrations/0511_reports.sql`, `backend/src/modules/reports/mod.rs`, `backend/src/modules/reports/runs.rs`, `backend/tests/reports.rs`
 
-- [ ] **R04 · Stream a reproducible CSV**
+- [x] **R04 · Stream a reproducible CSV**
   - Prerequisites · R03
   - Acceptance · Identical inputs produce identical bytes, fixed columns and order, safe spreadsheet text and blank suppressed values. Reauthorize each download with private no-store headers.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`

@@ -11,6 +11,7 @@ use sagapps::modules::coverage::release::{State, freeze, quarantine};
 use sagapps::modules::reports::comparison::{
     ReleaseInfo, ReportMetric, ReportParams, build_report,
 };
+use sagapps::modules::reports::csv::{escape_text_cell, render_csv};
 use sagapps::modules::verification::VerifiedFact;
 use sagapps::platform::policy::{ManualClock, SyntheticPilot, manila_band, manila_week};
 use serde_json::{Value, json};
@@ -917,4 +918,170 @@ async fn report_runs_recheck_owner_grant_scope_expiry_revocation_and_quarantine(
         .await
         .unwrap();
     assert_eq!(remaining, 0);
+}
+
+#[test]
+fn csv_matches_golden_fixture_and_neutralizes_spreadsheet_formulas() {
+    let raw: Value = serde_json::from_str(include_str!("../../fixtures/report.json")).unwrap();
+    let (area, week, cells, facts) = fixture_facts(&raw);
+    let cell_refs: Vec<&str> = cells.iter().map(String::as_str).collect();
+    let area_cov = AreaCoverage::build(&area, week, &cell_refs, &facts).unwrap();
+    let release = ReleaseInfo {
+        id: Uuid::from_u128(999),
+        version: 1,
+        method: "visible-slices-v1".into(),
+        cutoff: "2026-12-23T16:00:00Z".parse().unwrap(),
+        generated_at: "2026-12-23T17:00:00Z".parse().unwrap(),
+        digest: "0xdeadbeef".into(),
+        delayed: false,
+    };
+    let params = ReportParams::new(area, week, None, None, None, None).unwrap();
+    let report = build_report(release, &area_cov, params);
+    let rendered = render_csv(&report);
+    let expected = include_str!("../../fixtures/report.csv");
+    assert_eq!(rendered, expected);
+    assert_eq!(render_csv(&report), expected);
+
+    assert_eq!(escape_text_cell("=CMD()"), "'=CMD()");
+    assert_eq!(escape_text_cell(" +1+1"), "' +1+1");
+    assert_eq!(escape_text_cell("-2+3"), "'-2+3");
+    assert_eq!(escape_text_cell("@SUM(A1)"), "'@SUM(A1)");
+    assert_eq!(escape_text_cell("\t=1"), "'\t=1");
+    assert_eq!(escape_text_cell("a,b\"c"), "\"a,b\"\"c\"");
+    assert_eq!(escape_text_cell("=1,2"), "\"'=1,2\"");
+}
+
+#[tokio::test]
+async fn csv_download_is_reproducible_and_reauthorized_each_time() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    reset(&db).await;
+
+    let (_, op_token) = login_user(&db, &["operator"]).await;
+    let (_, buyer_token) = login_user(&db, &["buyer"]).await;
+    let (_, other_buyer_token) = login_user(&db, &["buyer"]).await;
+
+    let area = "876875202ffffff";
+    sqlx::query("INSERT INTO sales_areas(area,enabled,policy_version) VALUES ($1,true,'pilot-v1')")
+        .bind(area)
+        .execute(&db)
+        .await
+        .unwrap();
+    let week = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+    let cap: DateTime<Utc> = "2026-12-14T02:00:00Z".parse().unwrap();
+    seed_five_outages(&db, "886875202bfffff", "Globe", cap).await;
+    let release_due: DateTime<Utc> = "2026-12-23T17:00:00Z".parse().unwrap();
+    {
+        let mut tx = db.begin().await.unwrap();
+        assert_eq!(
+            freeze(&mut tx, week, release_due).await.unwrap(),
+            State::Published
+        );
+        tx.commit().await.unwrap();
+    }
+    let clock = test_clock(release_due);
+    let app = sagapps::platform::http::api(
+        sagapps::modules::buyer_access::routes_with_clock(clock.clone())
+            .merge(sagapps::modules::reports::routes_with_clock(clock.clone()))
+            .with_state(db.clone()),
+    );
+    let digest: String = sqlx::query_scalar("SELECT digest FROM coverage_releases WHERE week=$1")
+        .bind(week)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        "/admin/sales/catalog",
+        Some(&op_token),
+        Some(json!({"area":area,"week":week,"expected_digest":digest,"enabled":true})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (_, quoted) = api_call(
+        &app,
+        "POST",
+        "/orders",
+        Some(&buyer_token),
+        Some(json!({"area":area,"week":week,"sku":"area-week"})),
+    )
+    .await;
+    let order_id = quoted["id"].as_str().unwrap();
+    let (_, confirmed) = api_call(
+        &app,
+        "POST",
+        &format!("/orders/{order_id}/simulate"),
+        Some(&buyer_token),
+        Some(json!({"result":"success"})),
+    )
+    .await;
+    let grant_id = confirmed["entitlement_id"].as_str().unwrap().to_owned();
+
+    let (st, created) = api_call(
+        &app,
+        "POST",
+        "/reports",
+        Some(&buyer_token),
+        Some(json!({"area":area,"week":week})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let run_id = created["id"].as_str().unwrap();
+
+    let fetch_csv = |token: Option<&str>| {
+        let app = app.clone();
+        let uri = format!("/v1/reports/{run_id}/csv");
+        let tok = token.map(str::to_owned);
+        async move {
+            let mut builder = Request::builder().method("GET").uri(&uri);
+            if let Some(t) = tok {
+                builder = builder.header("authorization", format!("Bearer {t}"));
+            }
+            let res = app
+                .oneshot(builder.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let status = res.status();
+            let headers = res.headers().clone();
+            let body = to_bytes(res.into_body(), 65536).await.unwrap();
+            (status, headers, body)
+        }
+    };
+
+    let (st1, h1, b1) = fetch_csv(Some(&buyer_token)).await;
+    let (st2, _h2, b2) = fetch_csv(Some(&buyer_token)).await;
+    assert_eq!(st1, StatusCode::OK);
+    assert_eq!(st2, StatusCode::OK);
+    assert_eq!(b1, b2);
+    assert_eq!(h1.get("cache-control").unwrap(), "private, no-store");
+    assert_eq!(h1.get("content-type").unwrap(), "text/csv; charset=utf-8");
+    let text = std::str::from_utf8(&b1).unwrap();
+    assert!(text.starts_with(
+        "release_id,week_start,area,cell,carrier,band,context,metric,unit,value,sample_count,confidence,status\n"
+    ));
+    assert!(
+        text.contains("service_failure_pct,percent,100.0,5,limited_evidence,observed_dead_zone")
+    );
+    assert!(text.contains("download_mbps,Mbps,,,insufficient_data,suppressed"));
+
+    // Foreign buyer gets 404.
+    let (st_foreign, _, b_foreign) = fetch_csv(Some(&other_buyer_token)).await;
+    assert_eq!(st_foreign, StatusCode::NOT_FOUND);
+    assert!(!String::from_utf8_lossy(&b_foreign).contains("service_failure_pct"));
+
+    // Revoking entitlement blocks CSV download.
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        &format!("/admin/entitlements/{grant_id}/revoke"),
+        Some(&op_token),
+        Some(json!({"reason":"revoke before csv"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st_revoked, _, b_revoked) = fetch_csv(Some(&buyer_token)).await;
+    assert_eq!(st_revoked, StatusCode::FORBIDDEN);
+    assert!(!String::from_utf8_lossy(&b_revoked).contains("service_failure_pct"));
 }
