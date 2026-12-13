@@ -1,10 +1,46 @@
 use sagapps::{
-    modules::{measurements::probes, verification},
+    modules::{measurements::probes, proofs, verification},
     platform::{idempotency, outbox, policy::SystemClock},
 };
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::{env, error::Error, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
+
+fn local_registry(chain: Option<&str>, address: Option<&str>) -> Option<[u8; 20]> {
+    let mut bytes = [0; 20];
+    hex::decode_to_slice(address?.strip_prefix("0x")?, &mut bytes).ok()?;
+    (chain == Some("31337") && bytes != [0; 20]).then_some(bytes)
+}
+
+async fn maintain_proofs(db: PgPool) {
+    let registry = local_registry(
+        env::var("CHAIN_ID").ok().as_deref(),
+        env::var("SAGAPPS_REGISTRY_ADDRESS").ok().as_deref(),
+    );
+    if registry.is_none() {
+        eprintln!("daily proof freezing disabled until local registry configuration is valid");
+    }
+    let mut tick = tokio::time::interval(Duration::from_secs(60));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut frozen_day = None;
+    loop {
+        tick.tick().await;
+        let now = chrono::Utc::now();
+        match proofs::maintain_receipts(&db, now).await {
+            Ok(0) => (),
+            Ok(count) => eprintln!("unbatched readings expiring within 24 hours: {count}"),
+            Err(_) => eprintln!("private proof cleanup or expiry check failed"),
+        }
+        if let Some(address) = registry
+            && frozen_day != Some(now.date_naive())
+        {
+            match proofs::freeze_due(&db, now, address).await {
+                Ok(_) => frozen_day = Some(now.date_naive()),
+                Err(_) => eprintln!("daily proof freeze failed, retrying next minute"),
+            }
+        }
+    }
+}
 
 async fn maintain(db: PgPool) {
     let mut interval = tokio::time::interval(Duration::from_secs(60));
@@ -67,7 +103,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     sqlx::query(
         "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health,
-         decisions, peer_matches, verified_facts, review_actions, verification_incidents LIMIT 0",
+         decisions, peer_matches, verified_facts, review_actions, verification_incidents,
+         proof_batches, proof_references, batch_members LIMIT 0",
     )
     .execute(&db)
     .await
@@ -78,6 +115,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(addr).await?;
     eprintln!("Sagapps listening on {}", listener.local_addr()?);
     let worker = tokio::spawn(maintain(db.clone()));
+    let proof_worker = tokio::spawn(maintain_proofs(db.clone()));
     let verifier = tokio::spawn(verification::run(db.clone()));
     axum::serve(
         listener,
@@ -89,6 +127,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .await?;
     worker.abort();
     verifier.abort();
+    proof_worker.abort();
     db.close().await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_configured_local_registry_enables_freezing() {
+        let address = format!("0x{}", "ab".repeat(20));
+        assert_eq!(local_registry(None, None), None);
+        assert_eq!(
+            local_registry(Some("31337"), Some(&address)),
+            Some([0xab; 20])
+        );
+        assert_eq!(local_registry(Some("3338"), Some(&address)), None);
+        assert_eq!(local_registry(None, Some(&address)), None);
+        assert_eq!(local_registry(Some("31337"), Some("0x1234")), None);
+        assert_eq!(
+            local_registry(Some("31337"), Some(&format!("0x{}", "00".repeat(20)))),
+            None
+        );
+    }
 }

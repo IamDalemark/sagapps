@@ -47,6 +47,12 @@ anvil --chain-id 31337 --silent
 
 In another shell with the same PATH, verify `cast chain-id --rpc-url http://127.0.0.1:8545` returns 31337. Stop the local node after testing. Never use generated development accounts outside Anvil.
 
+### Daily proof batches
+
+After migrating, set `CHAIN_ID=31337` and `SAGAPPS_REGISTRY_ADDRESS` to the deployed local BatchRegistry address (0x followed by 40 hex digits). Restart the server after configuration changes. Verify the address before enabling it because the address is part of every frozen commitment. This step makes no RPC calls or on-chain writes.
+
+The worker checks closed UTC decision days at startup and after midnight UTC. A late decision joins the next unfrozen day. Failed freezes retry after a minute. An unset or invalid local configuration disables freezing. The worker still checks expiry every minute, reports the number of unbatched readings in their final 24 hours and deletes private receipts at the 30-day capture deadline. Account erasure also removes private receipts. Opaque evidence handles remain for credit reconciliation.
+
 ## Local accounts
 
 Run the migration command again after pulling schema changes. Register using a synthetic email and a 12–128 byte password. The development server writes a six-digit verification code to the local mail table. No message is sent externally. Query only your own test address, replacing the example.

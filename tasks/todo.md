@@ -372,7 +372,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
   - Verify · Run `forge test --root contracts --match-contract BatchRegistryTest -vvv` and `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`.
   - Files · `fixtures/receipts.json`, `contracts/test/BatchRegistry.t.sol`, `backend/src/lib.rs`, `backend/src/modules/proofs/mod.rs`, `backend/tests/proofs.rs`
 
-- [ ] **H03 · Freeze daily batches**
+- [x] **H03 · Freeze daily batches**
   - Prerequisites · H02
   - Acceptance · One verified record maps to one frozen batch. Generate fresh salts and owner references. Skip empty days. Retain opaque references for open credits and warn before unbatched evidence expires.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`
