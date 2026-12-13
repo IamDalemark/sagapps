@@ -452,7 +452,7 @@ Apply the [reports](../spec/SPEC-reports.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`
   - Files · `backend/src/modules/reports/mod.rs`, `backend/src/modules/reports/csv.rs`, `fixtures/report.csv`, `backend/tests/reports.rs`
 
-- [ ] **R05 · Connect the buyer journey**
+- [x] **R05 · Connect the buyer journey**
   - Prerequisites · R04, B04
   - Acceptance · A buyer previews evidence, chooses an offer, simulates payment, views accessible comparison tables and exports the same values. Disabled checkout, expiry, retry and revoked access are visible.
   - Verify · `npm --prefix mobile test -- --runInBand reports`

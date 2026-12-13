@@ -98,6 +98,7 @@ export default function Account() {
               <View style={s.links}>
                 <Link style={s.link} href="/measure">Measure</Link>
                 <Link style={s.link} href="/history">History</Link>
+                <Link style={s.link} href="/reports">Reports</Link>
                 <Link style={s.link} href="/settings">Collection & privacy settings</Link>
               </View>
             )}

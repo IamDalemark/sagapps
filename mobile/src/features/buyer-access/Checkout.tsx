@@ -9,6 +9,8 @@ type Props = {
   area: string;
   week: string;
   eligible?: boolean;
+  disabledReason?: string;
+  availableSkus?: ("area-week" | "area-pass")[];
   onPurchased: () => void;
 };
 
@@ -51,13 +53,19 @@ function Terms({ quote }: { quote: Quote }) {
 export function Checkout(props: Props) {
   const { signedIn } = useSession();
   if (!signedIn || props.eligible === false) {
-    return <Text style={styles.body}>{!signedIn ? "Sign in as a buyer to preview pricing." : "Insufficient evidence for purchase."}</Text>;
+    return (
+      <Text style={styles.body}>
+        {!signedIn
+          ? "Sign in as a buyer to preview pricing."
+          : props.disabledReason || "Insufficient evidence for purchase."}
+      </Text>
+    );
   }
   // A different report must never inherit controls for an earlier quote.
   return <Purchase key={props.area + "/" + props.week} {...props} />;
 }
 
-function Purchase({ area, week, onPurchased }: Props) {
+function Purchase({ area, week, availableSkus, onPurchased }: Props) {
   const { accessToken } = useSession();
   const [stage, setStage] = useState<Stage>({ kind: "choose" });
   const active = useRef<AbortController | null>(null);
@@ -129,8 +137,12 @@ function Purchase({ area, week, onPurchased }: Props) {
       <View accessibilityLiveRegion="polite" style={styles.actions}>
         {stage.kind === "choose" && <>
           {stage.notice && <Text style={styles.notice}>{stage.notice}</Text>}
-          <Button label="Quote one week" onPress={() => begin("area-week")} />
-          <Button label="Quote area pass" secondary onPress={() => begin("area-pass")} />
+          {(!availableSkus || availableSkus.includes("area-week")) && (
+            <Button label="Quote one week" onPress={() => begin("area-week")} />
+          )}
+          {(!availableSkus || availableSkus.includes("area-pass")) && (
+            <Button label="Quote area pass" secondary onPress={() => begin("area-pass")} />
+          )}
           <Text style={styles.body}>For an area pass, select the latest released week.</Text>
         </>}
         {stage.kind === "sending" && <Text style={styles.body}>Checking order…</Text>}
