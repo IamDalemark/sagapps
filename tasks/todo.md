@@ -242,7 +242,7 @@ Apply the [measurements](../spec/SPEC-measurements.md) specification, including 
   - Verify · `npm --prefix mobile test -- --runInBand queue`
   - Files · `mobile/src/features/measurements/queue.ts`, `mobile/src/features/measurements/queue.test.ts`, `mobile/src/features/measurements/capture.ts`, `mobile/src/features/identity/Session.tsx`, `mobile/src/features/identity/Consent.tsx`
 
-- [ ] **M09 · Sync with independent dispositions**
+- [x] **M09 · Sync with independent dispositions**
   - Prerequisites · M03, M08
   - Acceptance · Reconnect uploads oldest first with backoff and retained IDs. Only sync can use Wi-Fi. Partial failures retry eligible items and respect revocation before upload.
   - Verify · `npm --prefix mobile test -- --runInBand sync`
