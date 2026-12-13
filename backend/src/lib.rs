@@ -4,6 +4,7 @@ pub mod modules {
     pub mod coverage;
     pub mod identity;
     pub mod measurements;
+    pub mod proofs;
     pub mod verification;
 }
 

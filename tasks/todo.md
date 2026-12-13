@@ -366,7 +366,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
   - Verify · `forge test --root contracts --match-contract BatchRegistryTest -vvv`
   - Files · `contracts/src/BatchRegistry.sol`, `contracts/test/BatchRegistry.t.sol`, `contracts/script/Deploy.s.sol`
 
-- [ ] **H02 · Create shared receipt vectors**
+- [x] **H02 · Create shared receipt vectors**
   - Prerequisites · H01
   - Acceptance · Solidity and Rust agree on ABI encoding, double hashing, lexicographic pair order and odd-leaf promotion for 1, 2, 3 and 5 leaves. Mutations fail.
   - Verify · Run `forge test --root contracts --match-contract BatchRegistryTest -vvv` and `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`.

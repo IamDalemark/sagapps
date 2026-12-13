@@ -6,7 +6,16 @@ import {DeployBatchRegistry} from "../script/Deploy.s.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 
+import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
+
 interface RegistryVm {
+    function readFile(string calldata path) external view returns (string memory);
+    function toString(uint256 value) external pure returns (string memory);
+    function parseJsonBytes32(string calldata json, string calldata path) external pure returns (bytes32);
+    function parseJsonBytes(string calldata json, string calldata path) external pure returns (bytes memory);
+    function parseJsonBytes32Array(string calldata json, string calldata path) external pure returns (bytes32[] memory);
+    function parseJsonUint(string calldata json, string calldata path) external pure returns (uint256);
+    function parseJsonAddress(string calldata json, string calldata path) external pure returns (address);
     function prank(address sender) external;
     function expectRevert(bytes calldata revertData) external;
     function expectEmit(bool topic1, bool topic2, bool topic3, bool data, address emitter) external;
@@ -119,5 +128,73 @@ contract BatchRegistryTest {
         VM.chainId(1);
         VM.expectRevert(abi.encodeWithSelector(DeployBatchRegistry.WrongChain.selector, 1));
         script.run();
+    }
+
+    function readingLeaf(string memory json, uint256 index) private pure returns (bytes32) {
+        string memory path = string.concat(".readings[", VM.toString(index), "].");
+        uint256 mask = VM.parseJsonUint(json, string.concat(path, "mask"));
+        assert(mask <= 31);
+        bytes memory encoded = abi.encode(
+            keccak256("SAGAPPS_READING_V1"),
+            VM.parseJsonUint(json, ".chainId"),
+            VM.parseJsonAddress(json, ".registry"),
+            VM.parseJsonBytes32(json, ".batch"),
+            VM.parseJsonBytes32(json, string.concat(path, "owner")),
+            VM.parseJsonBytes32(json, string.concat(path, "observation")),
+            VM.parseJsonBytes32(json, ".policyDigest"),
+            mask,
+            VM.parseJsonBytes32(json, string.concat(path, "salt"))
+        );
+        assert(keccak256(encoded) == keccak256(VM.parseJsonBytes(json, string.concat(path, "encoded"))));
+        bytes32 leaf = keccak256(bytes.concat(keccak256(encoded)));
+        assert(leaf == VM.parseJsonBytes32(json, string.concat(path, "leaf")));
+        return leaf;
+    }
+
+    function rebuildRoot(string memory json, uint256 size) private pure returns (bytes32) {
+        bytes32[] memory nodes = new bytes32[](size);
+        for (uint256 i; i < size; ++i) {
+            bytes32 leaf = readingLeaf(json, i);
+            uint256 j = i;
+            while (j > 0 && nodes[j - 1] > leaf) {
+                nodes[j] = nodes[j - 1];
+                --j;
+            }
+            nodes[j] = leaf;
+        }
+        while (size > 1) {
+            for (uint256 i; i < size; i += 2) {
+                bytes32 a = nodes[i];
+                if (i + 1 == size) {
+                    nodes[i / 2] = a;
+                    break;
+                }
+                bytes32 b = nodes[i + 1];
+                nodes[i / 2] = a < b ? keccak256(abi.encode(a, b)) : keccak256(abi.encode(b, a));
+            }
+            size = (size + 1) / 2;
+        }
+        return nodes[0];
+    }
+
+    function testSharedReceiptProofs() external view {
+        string memory json = VM.readFile("../fixtures/receipts.json");
+        uint256[4] memory sizes = [uint256(1), 2, 3, 5];
+        for (uint256 t; t < sizes.length; ++t) {
+            string memory path = string.concat(".tree", VM.toString(sizes[t]));
+            bytes32 root = VM.parseJsonBytes32(json, string.concat(path, ".root"));
+            assert(rebuildRoot(json, sizes[t]) == root);
+            for (uint256 i; i < sizes[t]; ++i) {
+                bytes32 leaf = readingLeaf(json, i);
+                bytes32[] memory proof =
+                    VM.parseJsonBytes32Array(json, string.concat(path, ".proofs[", VM.toString(i), "]"));
+                assert(MerkleProof.verify(proof, root, leaf));
+                assert(!MerkleProof.verify(proof, root, leaf ^ bytes32(uint256(1))));
+                if (proof.length > 0) {
+                    proof[0] ^= bytes32(uint256(1));
+                    assert(!MerkleProof.verify(proof, root, leaf));
+                }
+            }
+        }
     }
 }
