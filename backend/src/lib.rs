@@ -26,6 +26,7 @@ pub fn application(db: PgPool) -> Router {
             .merge(modules::identity::routes().with_state(db.clone()))
             .merge(modules::buyer_access::routes().with_state(db.clone()))
             .merge(modules::measurements::routes().with_state(db.clone()))
+            .merge(modules::proofs::routes().with_state(db.clone()))
             .merge(modules::verification::routes().with_state(db)),
     )
 }

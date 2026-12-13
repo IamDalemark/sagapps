@@ -390,7 +390,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`
   - Files · `backend/src/modules/proofs/mod.rs`, `backend/src/modules/proofs/anchor.rs`, `backend/src/platform/chain.rs`, `backend/tests/proofs.rs`
 
-- [ ] **H06 · Expose public and owner-only reads**
+- [x] **H06 · Expose public and owner-only reads**
   - Prerequisites · H05
   - Acceptance · Public batch responses contain only permitted chain metadata. Receipt endpoints enforce ownership, show delayed status and allow private export only while material is retained.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`

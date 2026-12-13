@@ -53,6 +53,21 @@ After migrating, set `CHAIN_ID=31337` and `SAGAPPS_REGISTRY_ADDRESS` to the depl
 
 The worker checks closed UTC decision days at startup and after midnight UTC. A late decision joins the next unfrozen day. Failed freezes retry after a minute. An unset or invalid local configuration disables freezing. The worker still checks expiry every minute, reports the number of unbatched readings in their final 24 hours and deletes private receipts at the 30-day capture deadline. Account erasure also removes private receipts. Opaque evidence handles remain for credit reconciliation.
 
+### Local anchoring and receipts
+
+Only use a disposable, loopback Anvil instance on chain 31337. With Foundry on PATH, choose different unlocked development accounts for the administrator and publisher. Keep their private keys out of the server. From the repository root, after exporting the two addresses as `SAGAPPS_REGISTRY_ADMIN` and `SAGAPPS_REGISTRY_PUBLISHER`, run the following.
+
+```sh
+mkdir -p contracts/deployments
+export RPC_URL=http://127.0.0.1:8545
+(cd contracts && forge script script/Deploy.s.sol:DeployBatchRegistry --rpc-url "$RPC_URL" --sender "$SAGAPPS_REGISTRY_ADMIN" --unlocked --broadcast)
+export SAGAPPS_REGISTRY_MANIFEST="$PWD/contracts/deployments/registry.json"
+```
+
+Check the published address and runtime code hash against the local deployment. Set `SAGAPPS_REGISTRY_ADDRESS` to the registry in this manifest and restart the migrated server. Only set the manifest variable when ready to enable local writes. The worker rechecks identity and reads the registry before sending. It uses the unlocked Anvil publisher. Watch for operator alerts and keep mining until the finalized block includes the write. Use `TEST_ANVIL_URL="$RPC_URL" cargo test --manifest-path backend/Cargo.toml --locked --test proofs -- --include-ignored` with the dedicated test database to exercise local writes and mine blocks.
+
+`GET /v1/batches/{0x-prefixed batch ID}` returns chain ID, root, transaction hash and status. `GET /v1/me/receipts/{reading UUID}` requires the owner's bearer token. It returns status until confirmation and a private JSON receipt while retained. Keep receipts out of logs and shared caches. An export can disclose location and time.
+
 ## Local accounts
 
 Run the migration command again after pulling schema changes. Register using a synthetic email and a 12–128 byte password. The development server writes a six-digit verification code to the local mail table. No message is sent externally. Query only your own test address, replacing the example.

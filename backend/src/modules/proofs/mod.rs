@@ -114,3 +114,6 @@ pub use batch::{BatchError, freeze_due, maintain_receipts};
 
 mod anchor;
 pub use anchor::anchor_next;
+
+mod receipts;
+pub use receipts::{ConfirmedBatch, confirmed_batch, routes};

@@ -450,3 +450,128 @@ async fn anvil_anchor() {
         .await
         .unwrap();
 }
+
+async fn owner(db: &PgPool) -> (Uuid, String) {
+    use sha3::{Digest, Sha3_256};
+    let id = Uuid::new_v4();
+    let token = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO accounts VALUES($1,$2,'fixture',now())")
+        .bind(id)
+        .bind(format!("{id}@example.test"))
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO sessions(id,account_id,family_id,authenticated_at,access_hash,refresh_hash)
+         VALUES ($1,$2,$3,now(),$4,$5)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(id)
+    .bind(Uuid::new_v4())
+    .bind(Sha3_256::digest(token.as_bytes()).as_slice())
+    .bind(Sha3_256::digest(Uuid::new_v4().as_bytes()).as_slice())
+    .execute(db)
+    .await
+    .unwrap();
+    (id, token)
+}
+
+async fn get(db: &PgPool, path: &str, token: &str, status: u16) -> Value {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+    let mut req = Request::get(path);
+    if !token.is_empty() {
+        req = req.header("Authorization", format!("Bearer {token}"));
+    }
+    let res = sagapps::application(db.clone())
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status().as_u16(), status);
+    if status == 200 && path.contains("/me/") {
+        assert_eq!(res.headers()["cache-control"], "private, no-store");
+    }
+    serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn receipt_export_requires_owner_and_unexpired_material() {
+    let (base, db, schema) = isolated().await;
+    let (account, token) = owner(&db).await;
+    let (_, other) = owner(&db).await;
+    let phone = Uuid::new_v4();
+    sqlx::query("INSERT INTO installations VALUES($1,$2,$3)")
+        .bind(phone)
+        .bind(account)
+        .bind(vec![2u8; 33])
+        .execute(&db)
+        .await
+        .unwrap();
+    let now = Utc::now();
+    let then = now - Duration::days(2);
+    let id = add_fact(&db, account, phone, then, then).await;
+    let path = format!("/v1/me/receipts/{id}");
+    get(&db, &path, "", 401).await;
+    get(&db, &path, &other, 404).await;
+    assert_eq!(
+        get(&db, &path, &token, 200).await,
+        json!({"status":"waiting"})
+    );
+    let batch = freeze_due(&db, now, [7; 20]).await.unwrap()[0];
+    let public = format!("/v1/batches/0x{}", hex::encode(batch));
+    sqlx::query("UPDATE proof_batches SET state='delayed'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        get(&db, &path, &token, 200).await,
+        json!({"status":"delayed"})
+    );
+    sqlx::query("UPDATE proof_batches SET state='confirmed',transaction_hash=$1,block_hash=$2,block_number=42,finality_method='finalized'")
+ .bind([3u8;32].as_slice()).bind([4u8;32].as_slice()).execute(&db).await.unwrap();
+    get(&db, &path, &other, 404).await;
+    let receipt = get(&db, &path, &token, 200).await;
+    assert_eq!(receipt["payload"]["reading_id"], json!(id));
+    assert_eq!(receipt["siblings"], json!([]));
+    assert_eq!(receipt["block_number"], 42);
+    assert_eq!(receipt["status"], "confirmed");
+    let exposed = get(&db, &public, "", 200).await;
+    assert_eq!(
+        exposed,
+        json!({"chain_id":31337,"status":"confirmed","root":receipt["root"],"transaction_hash":receipt["transaction_hash"]})
+    );
+    for key in ["account_id", "evidence_handle", "installation_id"] {
+        assert!(receipt.get(key).is_none());
+    }
+    let handle: Uuid = sqlx::query_scalar("SELECT evidence_handle FROM proof_references")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE batch_members SET expires_at=now()")
+        .execute(&db)
+        .await
+        .unwrap();
+    get(&db, &path, &token, 404).await;
+    sqlx::query("DELETE FROM accounts WHERE id=$1")
+        .bind(account)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(get(&db, &public, "", 200).await, exposed);
+    assert_eq!(
+        sagapps::modules::proofs::confirmed_batch(&db, handle)
+            .await
+            .unwrap()
+            .unwrap()
+            .batch_id,
+        batch
+    );
+    db.close().await;
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&base)
+        .await
+        .unwrap();
+}
