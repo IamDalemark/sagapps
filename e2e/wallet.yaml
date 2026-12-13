@@ -1,0 +1,48 @@
+appId: ph.sagapps.pilot
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "Open React Native dev menu"
+    commands:
+      - tapOn: "Close"
+- openLink: "sagapps://account"
+- tapOn: "Email"
+- inputText: ${MAESTRO_WALLET_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_WALLET_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- tapOn: "Collection & privacy settings"
+- scrollUntilVisible:
+    element:
+      text: "Link test wallet"
+    direction: DOWN
+- assertVisible: ".*publicly visible on-chain.*"
+- tapOn: "Link test wallet"
+- assertVisible: "Sagapps Local Test Wallet"
+- tapOn: "Cancel signing"
+- assertVisible: "Wallet link cancelled."
+- tapOn: "Link test wallet"
+- tapOn: "Use disposable wallet"
+- scrollUntilVisible:
+    element:
+      text: "Sign local challenge"
+    direction: DOWN
+- tapOn: "Sign local challenge"
+- assertVisible: ".*Linked wallet 0x[0-9A-Fa-f]{4}…[0-9A-Fa-f]{4}.*"
+- assertNotVisible: ".*0x[0-9A-Fa-f]{40}.*"
+- tapOn: "Change test wallet"
+- tapOn: "Replay previous reply"
+- assertVisible: "That wallet reply is no longer active. Start a new link if needed."
+- tapOn: "Cancel wallet link"
+- tapOn: "Unlink test wallet"
+- tapOn: "Confirm unlink"
+- assertVisible: "No wallet linked."
+- openLink: "sagapps://account"
+- tapOn: "Sign out"

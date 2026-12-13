@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Consent } from "../features/identity/Consent";
 import { deleteMember, loadMember, type Member } from "../features/identity/collection";
 import { useSession } from "../features/identity/Session";
+import { Wallet } from "../features/identity/Wallet";
 
 export default function Settings() {
   const { signedIn, busy, accessToken, removeSession } = useSession();
@@ -71,7 +72,18 @@ export default function Settings() {
               <Text style={s.body}>Background checks may run every 30 minutes. Speed tests use up to 5 MiB of payload per day plus network overhead. Mobile data charges may apply.</Text>
               <Text style={s.body}>Private measurements and receipts are kept for up to 30 days. Withdrawal stops collection and discards unsent samples. Previously accepted data stays until expiry or deletion.</Text>
             </View>
-            {!deleting && <Consent member={member} onSaved={setMember} />}
+            {!deleting && (
+              <Consent member={member} onSaved={saved => setMember(current =>
+                current?.id === saved.id ? { ...saved, maskedWallet: current.maskedWallet } : current
+              )} />
+            )}
+            {!deleting && (
+              <Wallet key={member.id} memberId={member.id}
+                initialWallet={member.maskedWallet} accessToken={accessToken}
+                onStatusSaved={maskedWallet => setMember(current =>
+                  current?.id === member.id ? { ...current, maskedWallet } : current
+                )} />
+            )}
             <View style={s.danger}>
               <Text style={s.heading}>Delete account</Text>
               <Text style={s.body}>Sign in within five minutes of deletion. Private evidence and account links are removed within 24 hours. Encrypted backups expire within 30 days.</Text>

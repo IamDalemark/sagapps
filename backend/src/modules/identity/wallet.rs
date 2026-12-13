@@ -206,7 +206,7 @@ async fn execute(
             Box::pin(async move {
                 match action {
                     Action::Challenge(input) => {
-                        sqlx::query("DELETE FROM wallet_challenges WHERE account_id=$1 AND issued_at<=clock_timestamp()-interval '5 minutes'")
+                        sqlx::query("DELETE FROM wallet_challenges WHERE account_id=$1")
                             .bind(account)
                             .execute(&mut **tx)
                             .await?;
@@ -296,7 +296,7 @@ async fn change(tx: &mut Tx, account: Uuid, address: Option<String>) -> Result<O
         tx,
         "WalletChanged",
         &format!("{account}/{version}"),
-        &json!({"account_id":account,"version":version,"linked":linked}),
+        &json!({"account_id":account,"version":version,"linked":linked,"policy_version":"pilot-v1"}),
     )
     .await?;
     Ok(Outcome {

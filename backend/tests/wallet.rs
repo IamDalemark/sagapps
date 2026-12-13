@@ -179,9 +179,29 @@ async fn signatures_are_bound_to_session_action_domain_chain_and_address() {
     .await
     .unwrap();
     assert_eq!(notices, ["unlinked"]);
-    let events:i64=sqlx::query_scalar("SELECT count(*) FROM outbox_events e JOIN accounts a ON e.payload->>'account_id'=a.id::text WHERE topic='WalletChanged' AND a.email=$1")
+    let events:i64=sqlx::query_scalar("SELECT count(*) FROM outbox_events e JOIN accounts a ON e.payload->>'account_id'=a.id::text WHERE topic='WalletChanged' AND a.email=$1 AND e.payload->>'policy_version'='pilot-v1'")
         .bind(&email).fetch_one(&db).await.unwrap();
     assert_eq!(events, 2);
+}
+
+#[tokio::test]
+async fn new_challenge_replaces_the_previous_one() {
+    let db = support::database().await;
+    let app = sagapps::application(db.clone());
+    let (_, token) = login(&app, &db).await;
+    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    let previous = challenge(&app, &token, &key).await;
+    let current = challenge(&app, &token, &key).await;
+    let stale_signature = signature(&key, previous["message"].as_str().unwrap());
+    let current_signature = signature(&key, current["message"].as_str().unwrap());
+    assert_eq!(
+        confirm(&app, &token, &previous, &stale_signature).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        confirm(&app, &token, &current, &current_signature).await.0,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]

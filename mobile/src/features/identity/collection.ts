@@ -4,11 +4,12 @@ import * as SecureStore from "expo-secure-store";
 import { apiOrigin } from "../../api";
 import { ensureInstallation } from "./installation";
 import { memberRequest } from "./member";
+import { readMaskedWallet } from "./walletProtocol";
 
 export const policy = "pilot-v1";
 export const off = { manual: false, background: false, probes: false };
 export type Consent = typeof off & { revision: number };
-export type Member = { id: string; enrolled: boolean; consent: Consent };
+export type Member = { id: string; enrolled: boolean; consent: Consent; maskedWallet?: string | null };
 type Collection = { stop(): void; discard(): Promise<void> | void };
 
 const workers = new Set<Collection>();
@@ -67,7 +68,8 @@ export async function loadMember(token: string, expectedId?: string): Promise<Me
     blocked.delete(key);
   }
   // Keep private account fields out of UI state.
-  return { id, enrolled, consent };
+  const maskedWallet = readMaskedWallet(profile.wallet);
+  return { id, enrolled, consent, ...(maskedWallet !== undefined ? { maskedWallet } : {}) };
 }
 
 export async function withdraw(id: string, accessToken: () => Promise<string | null>) {

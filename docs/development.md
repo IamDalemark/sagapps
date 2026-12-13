@@ -54,3 +54,15 @@ docker compose exec db psql -U sagapps -d sagapps -c "SELECT code FROM local_mai
 ```
 
 Verify within ten minutes. Codes are single-use with five attempts. After login, use the authenticated GET /v1/me response to find the synthetic operator account ID. To seed that verified account, export SAGAPPS_OPERATOR_ID with that UUID before starting the service, then unset it in the shell. Operators can grant access only to another verified account. The test build refuses field mode and public binding. Keep development mail and tokens out of logs.
+
+## Local Android wallet journey
+
+Use a local API and a verified synthetic account without a linked wallet. Install the Sagapps Android build on the test device and start with Sagapps signed out. Build and install the separate signer fixture. It signs localhost challenges for chain 31337 with a public disposable key and has no network permission.
+
+```sh
+mobile/android/gradlew -p e2e/test-wallet assembleDebug
+adb install -r e2e/test-wallet/build/outputs/apk/debug/SagappsTestWallet-debug.apk
+maestro test e2e/wallet.yaml
+```
+
+Set `MAESTRO_WALLET_EMAIL` and `MAESTRO_WALLET_PASSWORD` in the shell to the synthetic credentials before running Maestro. The journey selects the fixture, rejects a replay and unlinks the wallet. Use a disposable local database for repeat runs.

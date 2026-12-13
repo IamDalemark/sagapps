@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Sagapps Local Test Wallet"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:allowBackup="false">
+        <activity android:name=".WalletActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sagapps-test-wallet" android:host="select" />
+                <data android:scheme="sagapps-test-wallet" android:host="sign" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

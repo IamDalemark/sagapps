@@ -4,7 +4,7 @@ import { apiOrigin, AuthError } from "../../api";
 export async function memberRequest(
   token: string,
   method: "GET" | "POST" | "PUT" | "DELETE",
-  path: "" | "/installations" | "/consents",
+  path: "" | "/installations" | "/consents" | "/wallet" | "/wallet/challenge" | "/wallet/confirm",
   body?: object,
   idempotencyKey?: string,
 ) {
@@ -27,8 +27,10 @@ export async function memberRequest(
       redirect: "error",
       signal: controller.signal,
     });
-    if (response.status !== (method === "DELETE" ? 204 : 200)) throw new AuthError(response.status);
-    if (method !== "DELETE") return await response.json();
+    // Account erasure returns no body. Wallet changes return the committed version.
+    const empty = method === "DELETE" && path === "";
+    if (response.status !== (empty ? 204 : 200)) throw new AuthError(response.status);
+    if (!empty) return await response.json();
   } finally {
     clearTimeout(timeout);
   }

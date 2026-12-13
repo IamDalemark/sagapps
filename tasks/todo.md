@@ -184,7 +184,7 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
   - Verify · `npm --prefix mobile test -- --runInBand consent`
   - Files · `mobile/src/app/settings.tsx`, `mobile/src/features/identity/Consent.tsx`, `mobile/src/features/identity/consent.test.tsx`, `mobile/src/features/identity/Session.tsx`, `mobile/src/app/_layout.tsx`
 
-- [ ] **I10 · Link a test wallet from Settings**
+- [x] **I10 · Link a test wallet from Settings**
   - Prerequisites · I09
   - Acceptance · An external wallet signs only the current challenge. Reject a stale deep link, allow cancellation and explain public visibility before linking. Show only a masked address.
   - Verify · `maestro test e2e/wallet.yaml`
