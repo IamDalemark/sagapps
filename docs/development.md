@@ -32,6 +32,8 @@ From another terminal run `curl --fail http://127.0.0.1:8080/v1/health`. The res
 
 For the Android build use mobile/.env with EXPO_PUBLIC_API_URL set to the reachable HTTPS origin (no path or credentials) and EXPO_PUBLIC_MAPBOX_TOKEN set to a restricted public pk. token. Never copy server configuration to mobile/.env.
 
+Run `npm ci --prefix mobile` before building Android. The install script keeps the Expo location task’s exact coordinates in transient Android jobs. The Android build compiles TaskManager and its application loader from source so the change is included in the APK.
+
 ## Local contract checks
 
 Initialize the pinned OpenZeppelin dependency with `git submodule update --init -- contracts/lib/openzeppelin-contracts`. Use Foundry 1.7.1, Solidity 0.8.26 and the Paris EVM target. On Apple Silicon this isolated setup leaves the global toolchain untouched.

@@ -3,8 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "main": "expo-router/entry",
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": ["expo-task-manager", "unimodules-app-loader"]
+      }
+    }
+  },
   "scripts": {
     "start": "expo start",
+    "postinstall": "node scripts/keep-location-jobs-transient.cjs",
     "android": "expo run:android",
     "test": "jest",
     "typecheck": "tsc --noEmit",
