@@ -344,7 +344,7 @@ Apply the [coverage](../spec/SPEC-coverage.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`
   - Files · `backend/src/modules/coverage/mod.rs`, `backend/src/modules/coverage/metrics.rs`, `fixtures/coverage.json`, `backend/tests/coverage.rs`
 
-- [ ] **C03 · Restrict broader views to published slices**
+- [x] **C03 · Restrict broader views to published slices**
   - Prerequisites · C02
   - Acceptance · Reproduce median-of-medians and summed failure ratios without revealing a hidden subgroup by subtraction. Provide released cells, area summaries and internal gap classification.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`

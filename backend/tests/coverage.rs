@@ -214,3 +214,98 @@ fn does_not_mix_signal_types_and_rounds_even_medians_after_reduction() {
     assert_eq!(six["lte_rsrp_dbm"]["value"], -98.0);
     assert_eq!(six["nr_ss_rsrp_dbm"]["value"], Value::Null);
 }
+
+use sagapps::modules::coverage::{AreaCoverage, Filters, GapClass};
+
+fn coverage(facts: &[VerifiedFact]) -> AreaCoverage {
+    AreaCoverage::build(
+        "876875202ffffff",
+        facts[0].week,
+        &["886875202bfffff"],
+        facts,
+    )
+    .unwrap()
+}
+
+#[test]
+fn suppressed_context_is_indistinguishable_from_absence_across_filters() {
+    let at = "2026-12-13T16:05:00Z".parse().unwrap();
+    let mut facts: Vec<_> = (1..=5).map(|id| reading(id, id, at)).collect();
+    let baseline = coverage(&facts);
+    for id in 6..10 {
+        let mut hidden = reading(id, id, at);
+        hidden.context = "indoor".into();
+        active(&mut hidden, 99000, "lte_rsrp", -50);
+        facts.push(hidden);
+    }
+    let combined = coverage(&facts);
+    for carrier in ["Globe", "Smart", "DITO"] {
+        for band in [None, Some(0), Some(1), Some(2), Some(3)] {
+            for context in [None, Some("indoor"), Some("outdoor"), Some("unknown")] {
+                let f = Filters::new(carrier, band, context).unwrap();
+                assert_eq!(
+                    json!(combined.released_cells(f)),
+                    json!(baseline.released_cells(f))
+                );
+                assert_eq!(
+                    json!(combined.area_summary(f)),
+                    json!(baseline.area_summary(f))
+                );
+            }
+        }
+    }
+    assert!(Filters::new("Globe", Some(4), None).is_none());
+    assert!(Filters::new("Globe", None, Some("home")).is_none());
+    assert!(Filters::new("other", None, None).is_none());
+}
+
+#[test]
+fn combines_only_published_values_and_uses_service_denominators() {
+    let at = "2026-12-13T16:05:00Z".parse().unwrap();
+    let mut facts = vec![];
+    for id in 1..=20 {
+        let mut fact = reading(id, id, at);
+        if id <= 5 {
+            active(&mut fact, 2000, "lte_rsrp", -90);
+        } else {
+            fact.band = 1;
+            if id <= 15 {
+                active(&mut fact, 9000, "lte_rsrp", -110);
+            }
+        }
+        facts.push(fact);
+    }
+    let area = coverage(&facts);
+    let f = Filters::new("Globe", None, None).unwrap();
+    let summary = area.area_summary(f);
+    assert_eq!(area.released_cells(f)[&facts[0].cell], summary);
+    assert_eq!(summary.metrics.download_mbps.value, Some(5.5));
+    assert_eq!(summary.metrics.download_mbps.count, Some(15));
+    assert_eq!(summary.metrics.lte_rsrp_dbm.value, Some(-100.0));
+    assert_eq!(summary.metrics.service.failure_percent.value, Some(25.0));
+    assert_eq!(summary.metrics.service.failure_percent.count, Some(20));
+    assert_eq!(summary.count_unit, "observations_across_slices");
+    assert_eq!(summary.median_method, "median_of_visible_slice_medians");
+}
+
+#[test]
+fn gaps_count_distinct_accounts_across_slices_within_cell_carrier_and_week() {
+    let at = "2026-12-13T16:05:00Z".parse().unwrap();
+    let mut facts: Vec<_> = (1..=4).map(|id| reading(id, id, at)).collect();
+    let cell = facts[0].cell.clone();
+    let mut repeat = reading(5, 1, at);
+    repeat.band = 2;
+    facts.push(repeat);
+    facts.push(reading(6, 5, at + Duration::weeks(1)));
+    let area = coverage(&facts);
+    for carrier in ["Smart", "Globe"] {
+        assert_eq!(area.gap_class(&cell, carrier), GapClass::UnderSampled);
+    }
+    let mut fifth = reading(7, 5, at);
+    fifth.context = "unknown".into();
+    facts.push(fifth);
+    let area = coverage(&facts);
+    assert_eq!(area.gap_class(&cell, "Globe"), GapClass::Sampled);
+    let f = Filters::new("Globe", None, None).unwrap();
+    assert_eq!(area.released_cells(f)[&cell].metrics, summarize(None));
+}

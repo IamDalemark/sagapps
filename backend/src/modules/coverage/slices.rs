@@ -32,7 +32,10 @@ struct Contributor {
 }
 
 pub fn reduce_verified(facts: &[VerifiedFact]) -> Vec<SliceInputs> {
-    let mut ordered: Vec<_> = facts.iter().collect();
+    reduce_selected(facts.iter().collect())
+}
+
+pub(super) fn reduce_selected(mut ordered: Vec<&VerifiedFact>) -> Vec<SliceInputs> {
     ordered.sort_unstable_by_key(|fact| (fact.captured_at, fact.reading_id));
     let mut slices = BTreeMap::<SliceKey, BTreeMap<Uuid, Contributor>>::new();
     for fact in ordered {

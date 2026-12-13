@@ -17,3 +17,6 @@ pub async fn area_week_inputs<'e>(
     let facts = verified_for_area_week(db, area, week).await?;
     Ok(reduce_verified(&facts))
 }
+
+mod query;
+pub use query::{AreaCoverage, Filters, GapClass, Summary};

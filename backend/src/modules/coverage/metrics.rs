@@ -1,7 +1,7 @@
 use super::SliceInputs;
 use serde::Serialize;
 
-const MIN_CONTRIBUTORS: usize = 5;
+pub(super) const MIN_CONTRIBUTORS: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,7 +45,7 @@ pub struct SliceMetrics {
     pub nr_ss_rsrp_dbm: Metric<f64>,
 }
 
-fn metric<T>(count: usize, calculate: impl FnOnce() -> T) -> Metric<T> {
+pub(super) fn metric<T>(count: usize, calculate: impl FnOnce() -> T) -> Metric<T> {
     let evidence = match count {
         0..MIN_CONTRIBUTORS => EvidenceLevel::InsufficientData,
         MIN_CONTRIBUTORS..10 => EvidenceLevel::LimitedEvidence,
@@ -85,6 +85,10 @@ fn signal(values: &[i16]) -> Metric<f64> {
 fn service(values: &[bool]) -> ServiceMetric {
     let count = values.len();
     let failures = values.iter().filter(|&&available| !available).count();
+    service_ratio(failures, count)
+}
+
+pub(super) fn service_ratio(failures: usize, count: usize) -> ServiceMetric {
     let status = (count >= MIN_CONTRIBUTORS).then(|| {
         // Compare exact ratios before formatting the percentage.
         let failures = failures as u128 * 5;
