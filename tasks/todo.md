@@ -462,7 +462,7 @@ Apply the [reports](../spec/SPEC-reports.md) specification, including its succes
 
 Apply the [public-map](../spec/SPEC-public-map.md) specification, including its success criteria and boundaries.
 
-- [ ] **A01 · Serve public map areas and cells**
+- [x] **A01 · Serve public map areas and cells**
   - Prerequisites · G03, C04
   - Acceptance · Anonymous requests validate one parent area, carrier, band, week, context and metric. Public ETags change by release and filter. No private IDs or raw readings appear.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test public_map`

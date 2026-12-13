@@ -6,6 +6,7 @@ pub mod modules {
     pub mod identity;
     pub mod measurements;
     pub mod proofs;
+    pub mod public_map;
     pub mod reports;
     pub mod verification;
 }
@@ -30,6 +31,7 @@ pub fn application(db: PgPool) -> Router {
             .merge(modules::buyer_access::routes().with_state(db.clone()))
             .merge(modules::measurements::routes().with_state(db.clone()))
             .merge(modules::proofs::routes().with_state(db.clone()))
+            .merge(modules::public_map::routes().with_state(db.clone()))
             .merge(modules::reports::routes().with_state(db.clone()))
             .merge(modules::verification::routes().with_state(db)),
     )
