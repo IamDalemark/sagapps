@@ -114,8 +114,7 @@ async fn count(db: &PgPool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
 }
 
-#[tokio::test]
-async fn freezes_once_per_utc_day_and_erases_only_private_material() {
+async fn isolated() -> (PgPool, PgPool, String) {
     let base = support::database().await;
     // Isolate the entire pilot, including other tests' historical verified readings.
     let schema = format!("proofs_{}", Uuid::new_v4().simple());
@@ -130,6 +129,12 @@ async fn freezes_once_per_utc_day_and_erases_only_private_material() {
         .options([("search_path", schema.as_str())]);
     let db = PgPool::connect_with(options).await.unwrap();
     sqlx::migrate!().run(&db).await.unwrap();
+    (base, db, schema)
+}
+
+#[tokio::test]
+async fn freezes_once_per_utc_day_and_erases_only_private_material() {
+    let (base, db, schema) = isolated().await;
     let now: DateTime<Utc> = "2026-12-10T00:00:00Z".parse().unwrap();
     let account = Uuid::new_v4();
     let installation = Uuid::new_v4();
@@ -253,6 +258,192 @@ async fn freezes_once_per_utc_day_and_erases_only_private_material() {
     assert_eq!(count(&db, "SELECT count(*) FROM batch_members").await, 0);
     assert_eq!(count(&db, "SELECT count(*) FROM proof_references").await, 3);
     assert_eq!(count(&db, "SELECT count(*) FROM proof_batches").await, 2);
+    db.close().await;
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&base)
+        .await
+        .unwrap();
+}
+
+use alloy::primitives::{Address, B256, keccak256};
+use sagapps::{
+    modules::proofs::anchor_next,
+    platform::chain::{Deployment, LocalChain},
+};
+
+async fn queued(db: &PgPool, d: Deployment, day: i32) -> B256 {
+    let id = keccak256(Uuid::new_v4().as_bytes());
+    sqlx::query(
+        "INSERT INTO proof_batches(batch_id,decision_day,chain_id,registry,root,frozen_at)
+ VALUES($1,DATE '2026-01-01'+$2,31337,$3,$4,now())",
+    )
+    .bind(id.as_slice())
+    .bind(day)
+    .bind(d.registry.as_slice())
+    .bind([9u8; 32].as_slice())
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+async fn due(db: &PgPool) {
+    sqlx::query("UPDATE proof_batches SET check_after=now()")
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn lost_response_reconciles_once_and_mismatch_halts() {
+    use axum::{Json, Router, routing::post};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let (base, db, schema) = isolated().await;
+    let d = Deployment {
+        chain_id: 31337,
+        registry: Address::repeat_byte(1),
+        publisher: Address::repeat_byte(2),
+        code_hash: keccak256([1]),
+    };
+    let id = queued(&db, d, 0).await;
+    let writes = Arc::new(AtomicUsize::new(0));
+    let sent = writes.clone();
+    let root = B256::repeat_byte(9);
+    let hash = B256::repeat_byte(8);
+    let tx = B256::repeat_byte(7);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let chain = LocalChain::new(&format!("http://{}", listener.local_addr().unwrap()), d).unwrap();
+    let app=Router::new().route("/",post(move |Json(body):Json<Value>| {
+ let sent=sent.clone();
+ async move {
+ let result=match body["method"].as_str().unwrap(){
+ "eth_chainId"=>json!("0x7a69"),
+ "eth_getCode"=>json!("0x01"),
+ "eth_call"=>{
+ let input=body["params"][0]["data"].as_str().unwrap();
+ if !input.ends_with(&hex::encode(id)){json!(B256::repeat_byte(3))}
+ else if sent.load(Ordering::SeqCst)==0{json!(B256::ZERO)}else{json!(root)}
+ },
+ "eth_sendTransaction"=>{sent.fetch_add(1,Ordering::SeqCst);return Json(json!({"jsonrpc":"2.0","id":body["id"],"error":{"code":-32000,"message":"lost reply"}}))},
+ "eth_getLogs"=>json!([{"transactionHash":tx}]),
+ "eth_getTransactionReceipt"=>json!({"transactionHash":tx,"blockNumber":"0x2","status":"0x1","blockHash":hash,"logs":[{
+ "address":d.registry,"topics":[keccak256("BatchAnchored(bytes32,bytes32)"),id],"data":root
+ }]}),
+ "eth_getBlockByNumber"=>json!({"hash":hash,"number":"0x2"}),
+ _=>panic!("unexpected RPC method")
+ };
+ Json(json!({"jsonrpc":"2.0","id":body["id"],"result":result}))
+ }}));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    assert!(anchor_next(&db, &chain).await.unwrap());
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM proof_batches WHERE state='delayed'"
+        )
+        .await,
+        1
+    );
+    queued(&db, d, 1).await;
+    due(&db).await;
+    for _ in 0..2 {
+        assert!(anchor_next(&db, &chain).await.unwrap());
+    }
+    assert_eq!(count(&db,"SELECT count(*) FROM proof_batches WHERE state='confirmed' AND finality_method='finalized'").await,1);
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM proof_batches WHERE state='halted'"
+        )
+        .await,
+        1
+    );
+    due(&db).await;
+    anchor_next(&db, &chain).await.unwrap();
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM outbox_events WHERE topic='BatchConfirmed'"
+        )
+        .await,
+        1
+    );
+    assert_eq!(writes.load(Ordering::SeqCst), 1);
+    sqlx::query("UPDATE proof_batches SET block_hash=$1 WHERE state='confirmed'")
+        .bind([55u8; 32].as_slice())
+        .execute(&db)
+        .await
+        .unwrap();
+    due(&db).await;
+    anchor_next(&db, &chain).await.unwrap();
+    assert_eq!(
+        count(&db, "SELECT count(*) FROM proof_batches WHERE pause_writes").await,
+        1
+    );
+    queued(&db, d, 2).await;
+    assert!(!anchor_next(&db, &chain).await.unwrap());
+    server.abort();
+    db.close().await;
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&base)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable Anvil registry and local test database"]
+async fn anvil_anchor() {
+    let (base, db, schema) = isolated().await;
+    let d: Deployment =
+        serde_json::from_slice(&std::fs::read("../contracts/deployments/registry.json").unwrap())
+            .unwrap();
+    let url = std::env::var("TEST_ANVIL_URL").unwrap();
+    let chain = LocalChain::new(&url, d).unwrap();
+    queued(&db, d, 0).await;
+    anchor_next(&db, &chain).await.unwrap();
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM proof_batches WHERE state='submitted'"
+        )
+        .await,
+        1
+    );
+    let rpc = alloy::rpc::client::RpcClient::new_http(url.parse().unwrap());
+    // Anvil exposes finalized and may lag more than twelve blocks.
+    for _ in 0..12 {
+        let _: Value = rpc.request("anvil_mine", json!(["0xc"])).await.unwrap();
+        due(&db).await;
+        anchor_next(&db, &chain).await.unwrap();
+        if count(
+            &db,
+            "SELECT count(*) FROM proof_batches WHERE state='confirmed'",
+        )
+        .await
+            == 1
+        {
+            break;
+        }
+        assert_eq!(
+            count(
+                &db,
+                "SELECT count(*) FROM proof_batches WHERE state='submitted'"
+            )
+            .await,
+            1
+        );
+    }
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM proof_batches WHERE state='confirmed'"
+        )
+        .await,
+        1
+    );
     db.close().await;
     sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
         .execute(&base)

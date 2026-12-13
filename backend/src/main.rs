@@ -1,6 +1,10 @@
 use sagapps::{
     modules::{measurements::probes, proofs, verification},
-    platform::{idempotency, outbox, policy::SystemClock},
+    platform::{
+        chain::{Deployment, LocalChain},
+        idempotency, outbox,
+        policy::SystemClock,
+    },
 };
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::{env, error::Error, net::SocketAddr, time::Duration};
@@ -10,6 +14,34 @@ fn local_registry(chain: Option<&str>, address: Option<&str>) -> Option<[u8; 20]
     let mut bytes = [0; 20];
     hex::decode_to_slice(address?.strip_prefix("0x")?, &mut bytes).ok()?;
     (chain == Some("31337") && bytes != [0; 20]).then_some(bytes)
+}
+
+fn anchor_chain() -> Option<LocalChain> {
+    let path = env::var("SAGAPPS_REGISTRY_MANIFEST").ok()?;
+    let deployment: Deployment = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let registry = local_registry(
+        env::var("CHAIN_ID").ok().as_deref(),
+        env::var("SAGAPPS_REGISTRY_ADDRESS").ok().as_deref(),
+    )?;
+    if deployment.registry.as_slice() != registry {
+        return None;
+    }
+    LocalChain::new(&env::var("RPC_URL").ok()?, deployment).ok()
+}
+
+async fn run_anchors(db: PgPool) {
+    let Some(chain) = anchor_chain() else {
+        eprintln!("anchoring disabled until local registry manifest and RPC are configured");
+        return;
+    };
+    loop {
+        match proofs::anchor_next(&db, &chain).await {
+            Ok(true) => continue,
+            Ok(false) => (),
+            Err(_) => eprintln!("proof anchor queue unavailable"),
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
 }
 
 async fn maintain_proofs(db: PgPool) {
@@ -104,7 +136,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     sqlx::query(
         "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health,
          decisions, peer_matches, verified_facts, review_actions, verification_incidents,
-         proof_batches, proof_references, batch_members LIMIT 0",
+         proof_batches, proof_references, batch_members, anchor_attempts LIMIT 0",
     )
     .execute(&db)
     .await
@@ -115,6 +147,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(addr).await?;
     eprintln!("Sagapps listening on {}", listener.local_addr()?);
     let worker = tokio::spawn(maintain(db.clone()));
+    let anchor_worker = tokio::spawn(run_anchors(db.clone()));
     let proof_worker = tokio::spawn(maintain_proofs(db.clone()));
     let verifier = tokio::spawn(verification::run(db.clone()));
     axum::serve(
@@ -127,6 +160,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .await?;
     worker.abort();
     verifier.abort();
+    anchor_worker.abort();
     proof_worker.abort();
     db.close().await;
     Ok(())

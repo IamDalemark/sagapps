@@ -384,7 +384,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test chain`
   - Files · `backend/src/platform/mod.rs`, `backend/src/platform/chain.rs`, `backend/tests/chain.rs`, `contracts/script/Deploy.s.sol`
 
-- [ ] **H05 · Anchor and recover interrupted writes**
+- [x] **H05 · Anchor and recover interrupted writes**
   - Prerequisites · H03, H04
   - Acceptance · After a lost response, look up the existing root before retry. Matching roots confirm once. Mismatch halts the batch. Simulated RPC loss allows new evidence to queue.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`
