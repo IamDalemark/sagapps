@@ -24,7 +24,7 @@ static TESTS: Mutex<()> = Mutex::const_new(());
 
 async fn reset(db: &PgPool) {
     sqlx::query(
-        "TRUNCATE entitlements, orders, sales_catalog, sales_areas,
+        "TRUNCATE report_runs, entitlements, orders, sales_catalog, sales_areas,
          sampling_gaps, slice_metrics, coverage_releases,
          outbox_deliveries, outbox_events, verified_facts, decisions, readings
          RESTART IDENTITY CASCADE",
@@ -616,4 +616,305 @@ fn compares_only_overlapping_visible_slices_and_peak_bands_with_counts_units_and
             .iter()
             .any(|p| p.cell == "886875202bfffff")
     );
+}
+
+#[tokio::test]
+async fn report_runs_recheck_owner_grant_scope_expiry_revocation_and_quarantine() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    reset(&db).await;
+
+    let (_, op_token) = login_user(&db, &["operator"]).await;
+    let (buyer_id, buyer_token) = login_user(&db, &["buyer"]).await;
+    let (_, other_buyer_token) = login_user(&db, &["buyer"]).await;
+
+    let area = "876875202ffffff";
+    let other_area = "876875200ffffff";
+    for a in [area, other_area] {
+        sqlx::query(
+            "INSERT INTO sales_areas(area,enabled,policy_version) VALUES ($1,true,'pilot-v1')",
+        )
+        .bind(a)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let week1 = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+    let week2 = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+    let cap1: DateTime<Utc> = "2026-12-14T02:00:00Z".parse().unwrap();
+    let cap2: DateTime<Utc> = "2026-12-21T02:00:00Z".parse().unwrap();
+    seed_five_outages(&db, "886875202bfffff", "Globe", cap1).await;
+    seed_five_outages(&db, "886875202bfffff", "Smart", cap2).await;
+
+    let release_due: DateTime<Utc> = "2026-12-31T17:00:00Z".parse().unwrap();
+    {
+        let mut tx = db.begin().await.unwrap();
+        assert_eq!(
+            freeze(&mut tx, week1, release_due).await.unwrap(),
+            State::Published
+        );
+        assert_eq!(
+            freeze(&mut tx, week2, release_due).await.unwrap(),
+            State::Published
+        );
+        tx.commit().await.unwrap();
+    }
+    let clock = test_clock(release_due);
+    let app = sagapps::platform::http::api(
+        sagapps::modules::buyer_access::routes_with_clock(clock.clone())
+            .merge(sagapps::modules::reports::routes_with_clock(clock.clone()))
+            .with_state(db.clone()),
+    );
+
+    for week in [week1, week2] {
+        let digest: String =
+            sqlx::query_scalar("SELECT digest FROM coverage_releases WHERE week=$1")
+                .bind(week)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        let (st, _) = api_call(
+            &app,
+            "POST",
+            "/admin/sales/catalog",
+            Some(&op_token),
+            Some(json!({"area":area,"week":week,"expected_digest":digest,"enabled":true})),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+
+    // Buyer purchases area-week for week1 only.
+    let (st, quoted) = api_call(
+        &app,
+        "POST",
+        "/orders",
+        Some(&buyer_token),
+        Some(json!({"area":area,"week":week1,"sku":"area-week"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let order_id = quoted["id"].as_str().unwrap();
+    let (st, confirmed) = api_call(
+        &app,
+        "POST",
+        &format!("/orders/{order_id}/simulate"),
+        Some(&buyer_token),
+        Some(json!({"result":"success"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let grant_id = confirmed["entitlement_id"].as_str().unwrap().to_owned();
+
+    // Unauthenticated or wrong scope (week2 or other_area) or invalid filter fails.
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        "/reports",
+        None,
+        Some(json!({"area":area,"week":week1})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        "/reports",
+        Some(&buyer_token),
+        Some(json!({"area":"886875202bfffff","week":week1})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        "/reports",
+        Some(&buyer_token),
+        Some(json!({"area":area,"week":week2})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        "/reports",
+        Some(&buyer_token),
+        Some(json!({"area":other_area,"week":week1})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Authorized creation with explicit Idempotency-Key.
+    let idem_key = Uuid::new_v4().to_string();
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/reports")
+        .header("authorization", format!("Bearer {buyer_token}"))
+        .header("idempotency-key", &idem_key)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"area":area,"week":week1,"carriers":["Smart","Globe"]}).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    assert_eq!(
+        res.headers().get("cache-control").unwrap(),
+        "private, no-store"
+    );
+    let bytes = to_bytes(res.into_body(), 65536).await.unwrap();
+    let created: Value = serde_json::from_slice(&bytes).unwrap();
+    let run_id = created["id"].as_str().unwrap().to_owned();
+    assert_eq!(created["grant_id"], grant_id);
+    assert_eq!(created["status"], "ready");
+    assert_eq!(created["report"]["dead_zones"].as_array().unwrap().len(), 1);
+
+    // Canonical request with reordered carriers returns the exact same logical run ID and digest.
+    let (st, canonical_repeat) = api_call(
+        &app,
+        "POST",
+        "/reports",
+        Some(&buyer_token),
+        Some(json!({"area":area,"week":week1,"carriers":["Globe","Smart"]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(canonical_repeat["id"], run_id);
+    assert_eq!(canonical_repeat["digest"], created["digest"]);
+
+    // Foreign buyer sees 404 with no content, and owner list hides it from foreign buyer.
+    let (st, foreign_read) = api_call(
+        &app,
+        "GET",
+        &format!("/reports/{run_id}"),
+        Some(&other_buyer_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert!(foreign_read.get("report").is_none());
+
+    let (st, other_list) = api_call(&app, "GET", "/reports", Some(&other_buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(other_list["runs"].as_array().unwrap().is_empty());
+
+    // Owner reads with private no-store header.
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!("/v1/reports/{run_id}"))
+        .header("authorization", format!("Bearer {buyer_token}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(
+        res.headers().get("cache-control").unwrap(),
+        "private, no-store"
+    );
+
+    // Quarantine week1 -> GET /reports/{run_id} AND replay of POST with same Idempotency-Key return 409 without content.
+    {
+        let mut tx = db.begin().await.unwrap();
+        quarantine(&mut tx, week1).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (st, quarantined_body) = api_call(
+        &app,
+        "GET",
+        &format!("/reports/{run_id}"),
+        Some(&buyer_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert!(quarantined_body.get("report").is_none());
+
+    let replay_req = Request::builder()
+        .method("POST")
+        .uri("/v1/reports")
+        .header("authorization", format!("Bearer {buyer_token}"))
+        .header("idempotency-key", &idem_key)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"area":area,"week":week1,"carriers":["Smart","Globe"]}).to_string(),
+        ))
+        .unwrap();
+    let replay_res = app.clone().oneshot(replay_req).await.unwrap();
+    assert_eq!(replay_res.status(), StatusCode::CONFLICT);
+
+    // Unquarantine week1 for revocation and expiry checks.
+    sqlx::query("UPDATE coverage_releases SET quarantined=false WHERE week=$1")
+        .bind(week1)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    // Revoking entitlement immediately blocks read and replay.
+    let (st, _) = api_call(
+        &app,
+        "POST",
+        &format!("/admin/entitlements/{grant_id}/revoke"),
+        Some(&op_token),
+        Some(json!({"reason":"test revocation"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, revoked_body) = api_call(
+        &app,
+        "GET",
+        &format!("/reports/{run_id}"),
+        Some(&buyer_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(revoked_body.get("report").is_none());
+
+    let replay_after_revoke = Request::builder()
+        .method("POST")
+        .uri("/v1/reports")
+        .header("authorization", format!("Bearer {buyer_token}"))
+        .header("idempotency-key", &idem_key)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"area":area,"week":week1,"carriers":["Smart","Globe"]}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        app.clone()
+            .oneshot(replay_after_revoke)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Unrevoke and advance past 30-day grant expiry -> read fails and removes expired run reference.
+    sqlx::query("UPDATE entitlements SET revoked_at=NULL WHERE id=$1")
+        .bind(Uuid::parse_str(&grant_id).unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    clock.set(release_due + Duration::days(30));
+    let (st, expired_body) = api_call(
+        &app,
+        "GET",
+        &format!("/reports/{run_id}"),
+        Some(&buyer_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(expired_body.get("report").is_none());
+
+    let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM report_runs WHERE owner_id=$1")
+        .bind(buyer_id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(remaining, 0);
 }

@@ -440,7 +440,7 @@ Apply the [reports](../spec/SPEC-reports.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`
   - Files · `backend/src/modules/reports/mod.rs`, `backend/src/modules/reports/comparison.rs`, `fixtures/report.json`, `backend/tests/reports.rs`
 
-- [ ] **R03 · Protect saved report runs**
+- [x] **R03 · Protect saved report runs**
   - Prerequisites · R02
   - Acceptance · A canonical request refers to one owner and frozen release. Grant scope, owner, release status and expiry are rechecked on every read. Foreign IDs and quarantined releases yield no content.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`
