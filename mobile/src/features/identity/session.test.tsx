@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import * as store from "expo-secure-store";
 import Account from "../../app/account";
 import { SessionProvider, useSession } from "./Session";
+import { bindCollection } from "./collection";
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(),
@@ -74,6 +75,24 @@ it("rotates saved credentials before restoring a session", async () => {
   }));
   const payload = jest.mocked(store.setItemAsync).mock.calls[0]![1];
   expect(JSON.parse(payload)).toEqual({origin, refresh_token:"rotated",expires:expect.any(Number)});
+});
+
+it("retains queued work when a saved session cannot refresh offline", async () => {
+  const stop = jest.fn();
+  const discard = jest.fn();
+  const unbind = bindCollection({ stop, discard });
+  try {
+    jest.mocked(store.getItemAsync).mockResolvedValue(JSON.stringify(saved));
+    const offline = jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("offline"));
+    const { result } = renderHook(useSession, { wrapper: SessionProvider });
+    await waitFor(() => expect(offline).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(stop).not.toHaveBeenCalled();
+    expect(discard).not.toHaveBeenCalled();
+    expect(store.deleteItemAsync).not.toHaveBeenCalled();
+  } finally {
+    unbind();
+  }
 });
 
 it.each([401, 403])("clears revoked credentials on %i", async status => {

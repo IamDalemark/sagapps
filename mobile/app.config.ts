@@ -23,6 +23,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "@rnmapbox/maps",
+    ["expo-sqlite", { useSQLCipher: true }],
     ["expo-build-properties", { android: { minSdkVersion: 31 } }],
   ],
 };

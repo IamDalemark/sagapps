@@ -55,8 +55,9 @@ async function restore() {
     if (error instanceof SyntaxError ||
         (error instanceof AuthError && [400, 401, 403].includes(error.status))) {
       await SecureStore.deleteItemAsync(KEY);
+      return null;
     }
-    return null;
+    throw error;
   }
 }
 
@@ -65,13 +66,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   // Coalesce timer, foreground and API refreshes. Replaying a token revokes its family.
   const pending = useRef<Promise<string | null> | null>(null);
+  const interrupted = useRef(false);
   const refresh = useCallback(() => {
     if (pending.current) return pending.current;
     setBusy(true);
-    pending.current = restore().catch(() => null).then(async next => {
+    pending.current = restore().then(async next => {
+      interrupted.current = false;
       if (!next) await pauseAndDiscard().catch(() => undefined);
       setSession(next);
       return next?.access ?? null;
+    }, () => {
+      interrupted.current = true;
+      return null;
     }).finally(() => {
       pending.current = null;
       setBusy(false);
@@ -84,10 +90,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   useEffect(() => {
-    if (!session || busy) return;
-    const timer = setTimeout(refresh, Math.max(0, session.until - Date.now()));
+    if ((!session && !interrupted.current) || busy) return;
+    const wait = interrupted.current ? 15_000 : Math.max(0, (session?.until ?? 0) - Date.now());
+    const timer = setTimeout(() => {
+      if (AppState.currentState !== "background") void refresh();
+    }, wait);
     const subscription = AppState.addEventListener("change", state => {
-      if (state === "active" && Date.now() >= session.until) void refresh();
+      if (state === "active" && (interrupted.current || (session && Date.now() >= session.until))) {
+        void refresh();
+      }
     });
     return () => {
       clearTimeout(timer);
@@ -98,13 +109,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function login(email: string, password: string) {
     setBusy(true);
     try {
-      setSession(await issue("login", { email, password }));
+      const next = await issue("login", { email, password });
+      interrupted.current = false;
+      setSession(next);
     } finally {
       setBusy(false);
     }
   }
 
   async function removeSession() {
+    interrupted.current = false;
     setSession(null);
     await Promise.all([pauseAndDiscard(), SecureStore.deleteItemAsync(KEY)]);
   }

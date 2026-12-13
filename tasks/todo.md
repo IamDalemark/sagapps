@@ -236,7 +236,7 @@ Apply the [measurements](../spec/SPEC-measurements.md) specification, including 
   - Verify · `npm --prefix mobile test -- --runInBand probe`
   - Files · `mobile/src/features/measurements/probe.ts`, `mobile/src/features/measurements/probe.test.ts`, `mobile/src/features/measurements/capture.ts`, `mobile/src/api.ts`
 
-- [ ] **M08 · Protect the local queue**
+- [x] **M08 · Protect the local queue**
   - Prerequisites · M07
   - Acceptance · Sign before enqueue, encrypt stored items and cap at 200 records and 48 hours. Preserve IDs and capture times. Purge on logout, erasure or consent withdrawal even offline.
   - Verify · `npm --prefix mobile test -- --runInBand queue`
