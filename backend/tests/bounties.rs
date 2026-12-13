@@ -2,8 +2,14 @@ mod support;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sagapps::modules::bounties::{
-    OfferError, PublishOffer, candidates, exclude_cell, fund_budget, publish,
+    BonusDisposition, OfferError, PublishOffer, bonus_disposition, candidates, exclude_cell,
+    fund_budget, process_next, publish,
 };
+use sagapps::platform::{
+    outbox,
+    policy::{manila_band, manila_week, parent_area},
+};
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -14,7 +20,8 @@ async fn reset(db: &PgPool) {
     sqlx::query(
         "TRUNCATE offer_matches, bonus_evaluations, bonus_reservations, offer_rosters,
          offers, bounty_exclusions, pilot_enrollments, sampling_gaps, slice_metrics,
-         coverage_releases RESTART IDENTITY CASCADE",
+         coverage_releases, outbox_deliveries, outbox_events, readings
+         RESTART IDENTITY CASCADE",
     )
     .execute(db)
     .await
@@ -262,4 +269,292 @@ async fn freezes_terms_and_roster_blocks_overlaps_and_refuses_underfunded_offers
         .unwrap();
         tx.commit().await.unwrap();
     }
+}
+
+async fn seed_verified_reading(
+    db: &PgPool,
+    account_id: Uuid,
+    cell: &str,
+    carrier: &str,
+    captured_at: DateTime<Utc>,
+    received_at: DateTime<Utc>,
+    decided_at: DateTime<Utc>,
+) -> Uuid {
+    let reading_id = Uuid::new_v4();
+    let installation_id = Uuid::new_v4();
+    let area = parent_area(cell.parse().unwrap()).unwrap().to_string();
+    let band = manila_band(captured_at) as i16;
+    let week = manila_week(captured_at);
+    let mut tx = db.begin().await.unwrap();
+    let pubkey: Vec<u8> = std::iter::once(2u8)
+        .chain(installation_id.as_bytes().iter().copied())
+        .chain(installation_id.as_bytes().iter().copied())
+        .take(33)
+        .collect();
+    sqlx::query("INSERT INTO installations(id,account_id,public_key) VALUES ($1,$2,$3)")
+        .bind(installation_id)
+        .bind(account_id)
+        .bind(pubkey)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO readings(id,account_id,installation_id,captured_at,received_at,cell,area,carrier,context,band,outcome,digest,payload,signature)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'unknown',$9,'no_service',$10,$11,$12)",
+    )
+    .bind(reading_id)
+    .bind(account_id)
+    .bind(installation_id)
+    .bind(captured_at)
+    .bind(received_at)
+    .bind(cell)
+    .bind(&area)
+    .bind(carrier)
+    .bind(band)
+    .bind(format!("{:064x}", reading_id.as_u128()))
+    .bind(json!({"reading_id":reading_id}))
+    .bind(vec![0u8; 64])
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO decisions(reading_id,state,reason,deadline,revision,decided_at)
+         VALUES ($1,'verified','independent_corroboration',$2,2,$3)",
+    )
+    .bind(reading_id)
+    .bind(captured_at + Duration::hours(72))
+    .bind(decided_at)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO verified_facts(reading_id,evidence_handle,account_id,digest,captured_at,decided_at,
+            area,week,cell,carrier,band,context,consent_revision,policy_version,field_mask,service_available)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'unknown',1,'pilot-v1',1,false)",
+    )
+    .bind(reading_id)
+    .bind(Uuid::new_v4())
+    .bind(account_id)
+    .bind(format!("{:064x}", reading_id.as_u128()))
+    .bind(captured_at)
+    .bind(decided_at)
+    .bind(&area)
+    .bind(week)
+    .bind(cell)
+    .bind(carrier)
+    .bind(band)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    outbox::publish(
+        &mut tx,
+        "ReadingVerified",
+        &reading_id.to_string(),
+        &json!({"version":1,"reading_id":reading_id}),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    reading_id
+}
+
+#[tokio::test]
+async fn late_upload_earns_original_bonus_and_capture_at_close_does_not() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    reset(&db).await;
+    let operator = seed_account(&db, None).await;
+    let alice = seed_account(&db, Some(1)).await;
+    let bob = seed_account(&db, Some(2)).await;
+    let outsider = seed_account(&db, None).await;
+    let starts_at: DateTime<Utc> = "2026-12-14T00:00:00Z".parse().unwrap();
+
+    let offer = {
+        let mut tx = db.begin().await.unwrap();
+        fund_budget(&mut tx, operator, 200_000_000, "e4 funding")
+            .await
+            .unwrap();
+        let created = publish(
+            &mut tx,
+            operator,
+            PublishOffer::new("886875202bfffff", "Globe", starts_at),
+            starts_at,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        created
+    };
+
+    // Alice captures 1 second before close, uploads 47h later, verified 48h after capture.
+    let alice_cap = offer.ends_at - Duration::seconds(1);
+    let alice_reading = seed_verified_reading(
+        &db,
+        alice,
+        "886875202bfffff",
+        "Globe",
+        alice_cap,
+        alice_cap + Duration::hours(47),
+        alice_cap + Duration::hours(48),
+    )
+    .await;
+    assert_eq!(
+        bonus_disposition(&db, alice_reading).await.unwrap(),
+        BonusDisposition::Pending
+    );
+
+    // Bob captures exactly at close (exclusive end) -> no bonus.
+    let bob_reading = seed_verified_reading(
+        &db,
+        bob,
+        "886875202bfffff",
+        "Globe",
+        offer.ends_at,
+        offer.ends_at + Duration::minutes(1),
+        offer.ends_at + Duration::minutes(5),
+    )
+    .await;
+
+    // Non-roster contributor captures inside window -> no bonus.
+    let outsider_reading = seed_verified_reading(
+        &db,
+        outsider,
+        "886875202bfffff",
+        "Globe",
+        starts_at + Duration::hours(1),
+        starts_at + Duration::hours(1),
+        starts_at + Duration::hours(2),
+    )
+    .await;
+
+    while process_next(&db).await.unwrap() {}
+
+    assert_eq!(
+        bonus_disposition(&db, alice_reading).await.unwrap(),
+        BonusDisposition::Matched {
+            offer_id: offer.id,
+            amount_micro_sgp: 2_000_000,
+            policy_version: "pilot-v1".into(),
+            forfeited: false,
+        }
+    );
+    assert!(matches!(
+        bonus_disposition(&db, bob_reading).await.unwrap(),
+        BonusDisposition::None { .. }
+    ));
+    assert!(matches!(
+        bonus_disposition(&db, outsider_reading).await.unwrap(),
+        BonusDisposition::None { .. }
+    ));
+
+    // BonusEvaluated emitted for all 3 verified readings, including zero outcomes.
+    for (id, expected_outcome, expected_amount) in [
+        (alice_reading, "matched", 2_000_000i64),
+        (bob_reading, "none", 0),
+        (outsider_reading, "none", 0),
+    ] {
+        let payload: Value = sqlx::query_scalar(
+            "SELECT payload FROM outbox_events WHERE topic='BonusEvaluated' AND business_key=$1",
+        )
+        .bind(id.to_string())
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(payload["outcome"], expected_outcome);
+        assert_eq!(payload["amount_micro_sgp"], expected_amount);
+    }
+}
+
+#[tokio::test]
+async fn concurrent_matches_create_one_slot_per_owner_and_offer_and_replay_is_idempotent() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    reset(&db).await;
+    let operator = seed_account(&db, None).await;
+    let alice = seed_account(&db, Some(1)).await;
+    let starts_at: DateTime<Utc> = "2026-12-14T00:00:00Z".parse().unwrap();
+
+    let offer = {
+        let mut tx = db.begin().await.unwrap();
+        fund_budget(&mut tx, operator, 200_000_000, "concurrency seed")
+            .await
+            .unwrap();
+        let created = publish(
+            &mut tx,
+            operator,
+            PublishOffer::new("886875202bfffff", "Globe", starts_at),
+            starts_at,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        created
+    };
+
+    let first = seed_verified_reading(
+        &db,
+        alice,
+        "886875202bfffff",
+        "Globe",
+        starts_at + Duration::hours(1),
+        starts_at + Duration::hours(1),
+        starts_at + Duration::hours(2),
+    )
+    .await;
+    let second = seed_verified_reading(
+        &db,
+        alice,
+        "886875202bfffff",
+        "Globe",
+        starts_at + Duration::hours(2),
+        starts_at + Duration::hours(2),
+        starts_at + Duration::hours(3),
+    )
+    .await;
+
+    let (r1, r2) = tokio::join!(process_next(&db), process_next(&db));
+    assert!(r1.unwrap() && r2.unwrap());
+
+    let match_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM offer_matches WHERE offer_id=$1 AND account_id=$2",
+    )
+    .bind(offer.id)
+    .bind(alice)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(match_count, 1);
+
+    let matched_total: i64 =
+        sqlx::query_scalar("SELECT matched_micro_sgp FROM bonus_reservations WHERE offer_id=$1")
+            .bind(offer.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(matched_total, 2_000_000);
+
+    let d1 = bonus_disposition(&db, first).await.unwrap();
+    let d2 = bonus_disposition(&db, second).await.unwrap();
+    assert!(
+        matches!(d1, BonusDisposition::Matched { .. })
+            ^ matches!(d2, BonusDisposition::Matched { .. })
+    );
+
+    // Replaying delivery for the matched reading preserves the single match and reservation total.
+    sqlx::query(
+        "UPDATE outbox_deliveries SET completed_at=NULL, available_at=clock_timestamp()
+         WHERE consumer='bounties'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    while process_next(&db).await.unwrap() {}
+
+    let matched_after_replay: i64 =
+        sqlx::query_scalar("SELECT matched_micro_sgp FROM bonus_reservations WHERE offer_id=$1")
+            .bind(offer.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(matched_after_replay, 2_000_000);
 }

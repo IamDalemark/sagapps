@@ -412,7 +412,7 @@ Apply the [bounties](../spec/SPEC-bounties.md) specification, including its succ
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test bounties`
   - Files · `backend/migrations/0501_offers.sql`, `backend/src/lib.rs`, `backend/src/modules/bounties/mod.rs`, `backend/src/modules/bounties/offers.rs`, `backend/tests/bounties.rs`
 
-- [ ] **G02 · Match historical terms exactly once**
+- [x] **G02 · Match historical terms exactly once**
   - Prerequisites · G01
   - Acceptance · A qualifying late upload earns the original bonus. A capture exactly at close does not. Concurrent matches create one slot per owner and offer. Emit BonusEvaluated even for no match.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test bounties`
