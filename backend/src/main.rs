@@ -63,7 +63,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Err("serve on loopback behind local HTTPS only".into());
     }
     sqlx::query(
-        "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health, decisions LIMIT 0",
+        "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health,
+         decisions, peer_matches, verified_facts LIMIT 0",
     )
     .execute(&db)
     .await

@@ -1,5 +1,8 @@
+mod facts;
 mod matching;
 mod screen;
+
+pub use facts::{VerifiedFact, verified_fact, verified_for_area_week};
 
 use crate::{
     modules::measurements::evidence,
@@ -83,8 +86,17 @@ async fn consume(
     .bind(now)
     .execute(&mut **tx)
     .await?;
-    if appended.rows_affected() == 1 && screened.state == "pending" && deadline > now {
-        matching::record(tx, &observation, now).await?;
+    if screened.state == "pending" && deadline > now {
+        let pending = appended.rows_affected() == 1
+            || sqlx::query_scalar::<_, bool>(
+                "SELECT state='pending' FROM decisions WHERE reading_id=$1",
+            )
+            .bind(observation.id)
+            .fetch_one(&mut **tx)
+            .await?;
+        if pending {
+            matching::record(tx, &observation, now).await?;
+        }
     }
     Ok(())
 }

@@ -1,10 +1,12 @@
+use super::facts;
 use crate::modules::measurements::{
     Evidence,
     cohort::{self, Candidate},
+    evidence,
 };
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub(super) async fn lock(
@@ -32,8 +34,8 @@ pub(super) async fn record(
         return Ok(());
     }
     let ids: Vec<_> = candidates.iter().map(|candidate| candidate.id).collect();
-    let eligible: HashSet<Uuid> = sqlx::query_scalar(
-        "SELECT reading_id FROM decisions WHERE reading_id=ANY($1)
+    let eligible: HashMap<Uuid, bool> = sqlx::query_as(
+        "SELECT reading_id,state='pending' FROM decisions WHERE reading_id=ANY($1)
          AND (state='verified' OR (state='pending' AND deadline>$2))",
     )
     .bind(ids)
@@ -42,10 +44,12 @@ pub(super) async fn record(
     .await?
     .into_iter()
     .collect();
-    for peer in candidates
-        .into_iter()
-        .filter(|peer| eligible.contains(&peer.id))
-    {
+    let mut mask = 0;
+    let mut pending_peers = Vec::new();
+    for peer in candidates {
+        let Some(&pending) = eligible.get(&peer.id) else {
+            continue;
+        };
         let Some(fields) = fields(reading, &peer) else {
             continue;
         };
@@ -61,6 +65,19 @@ pub(super) async fn record(
         .bind(now)
         .execute(&mut **tx)
         .await?;
+        let peer_mask = facts::mask(&reading.outcome, fields);
+        mask |= peer_mask;
+        if pending {
+            pending_peers.push((peer.id, peer_mask));
+        }
+    }
+    if mask != 0 {
+        facts::freeze(tx, reading, mask, now).await?;
+    }
+    for (id, mask) in pending_peers {
+        if let Some(peer) = evidence(&mut **tx, id).await? {
+            facts::freeze(tx, &peer, mask, now).await?;
+        }
     }
     Ok(())
 }

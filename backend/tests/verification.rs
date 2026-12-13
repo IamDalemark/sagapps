@@ -3,10 +3,10 @@ mod support;
 use chrono::{DateTime, Duration, Utc};
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use sagapps::{
-    modules::verification::process_next,
+    modules::verification::{process_next, verified_fact, verified_for_area_week},
     platform::{
         outbox,
-        policy::{Clock, canonical_json, keccak256, manila_band, parent_area},
+        policy::{Clock, canonical_json, keccak256, manila_band, manila_week, parent_area},
     },
 };
 use serde_json::{Value, json};
@@ -431,6 +431,121 @@ async fn corroborates_signal_at_fifteen_db_and_keeps_valid_probe_speed_variation
     assert!(pair(&db, slow, suspect).await.is_none());
     assert!(pair(&db, ids[0], fast).await.is_none());
     first.cleanup(&db).await;
+    second.cleanup(&db).await;
+    third.cleanup(&db).await;
+    sqlx::query("DELETE FROM probe_health WHERE sampled_at=$1")
+        .bind(at - Duration::seconds(13))
+        .execute(&db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn concurrent_workers_freeze_each_private_fact_and_publish_once() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    let first = Phone::new(&db).await;
+    let second = Phone::new(&db).await;
+    let third = Phone::new(&db).await;
+    let at = "2026-10-04T16:05:00Z".parse::<DateTime<Utc>>().unwrap();
+    let clock = TestClock(at + Duration::minutes(1));
+    let week = manila_week(at);
+    assert_eq!(week.to_string(), "2026-10-05");
+    let mut slow = first.measured(at, 599, 250);
+    signal(&mut slow, -90);
+    let digest = keccak256(&slow).unwrap();
+    let area = parent_area(slow["cell"].as_str().unwrap().parse().unwrap())
+        .unwrap()
+        .to_string();
+    let (left, left_event) = first.accepted(&db, slow, clock.now(), true).await;
+    drain(&db, &clock).await;
+    assert!(verified_fact(&db, left).await.unwrap().is_none());
+
+    let mut fast = second.measured(at, 4096, 250);
+    signal(&mut fast, -106);
+    let (right, right_event) = second.accepted(&db, fast, clock.now(), true).await;
+    let mut unmatched = third.outage(at);
+    unmatched["context"] = json!("outdoor");
+    let pending = third.accepted(&db, unmatched, clock.now(), true).await.0;
+    tokio::join!(drain(&db, &clock), drain(&db, &clock));
+
+    let result = verified_for_area_week(&db, &area, week).await.unwrap();
+    assert_eq!(result.len(), 2);
+    assert!(result.iter().all(|row| row.service_available == Some(true)
+        && row.field_mask == 15
+        && row.signal_type.is_none()
+        && row.signal_dbm.is_none()));
+    assert!(
+        verified_for_area_week(&db, &area, week - Duration::weeks(1))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        verified_for_area_week(&db, "outside-area", week)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(verified_fact(&db, pending).await.unwrap().is_none());
+    let slow = verified_fact(&db, left).await.unwrap().unwrap();
+    let fast = verified_fact(&db, right).await.unwrap().unwrap();
+    assert_eq!(slow.account_id, first.account);
+    assert_eq!(slow.digest, digest);
+    assert_eq!(slow.captured_at, at);
+    assert_eq!(slow.decided_at, clock.now());
+    assert_eq!(slow.download_kbps, Some(599));
+    assert_eq!(fast.download_kbps, Some(4096));
+    assert_ne!(slow.evidence_handle, left);
+    assert_ne!(slow.evidence_handle, fast.evidence_handle);
+
+    let mut corroborating_signal = third.measured(at, 3999, 250);
+    signal(&mut corroborating_signal, -88);
+    let newest = third
+        .accepted(&db, corroborating_signal, clock.now(), true)
+        .await
+        .0;
+    sqlx::query(
+        "UPDATE outbox_deliveries SET completed_at=NULL,available_at=now() WHERE event_id=ANY($1)",
+    )
+    .bind([left_event, right_event])
+    .execute(&db)
+    .await
+    .unwrap();
+    tokio::join!(drain(&db, &clock), drain(&db, &clock));
+    assert_eq!(
+        verified_fact(&db, newest)
+            .await
+            .unwrap()
+            .unwrap()
+            .field_mask,
+        31
+    );
+    let original = verified_fact(&db, left).await.unwrap().unwrap();
+    assert_eq!(original.evidence_handle, slow.evidence_handle);
+    assert_eq!(original.field_mask, 15);
+    assert!(original.signal_dbm.is_none());
+    for id in [left, right, newest] {
+        let events: Vec<Value> = sqlx::query_scalar(
+            "SELECT payload FROM outbox_events WHERE topic='ReadingVerified' AND business_key=$1",
+        )
+        .bind(id.to_string())
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(events, [json!({"version":1,"reading_id":id})]);
+        let revisions: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT revision,state FROM decision_history WHERE reading_id=$1 ORDER BY revision",
+        )
+        .bind(id)
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(revisions, [(1, "pending".into()), (2, "verified".into())]);
+    }
+
+    first.cleanup(&db).await;
+    assert!(verified_fact(&db, left).await.unwrap().is_none());
     second.cleanup(&db).await;
     third.cleanup(&db).await;
     sqlx::query("DELETE FROM probe_health WHERE sampled_at=$1")

@@ -310,7 +310,7 @@ Apply the [verification](../spec/SPEC-verification.md) specification, including 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`
   - Files · `backend/src/modules/verification/mod.rs`, `backend/src/modules/verification/matching.rs`, `backend/tests/verification.rs`
 
-- [ ] **V03 · Finalize a verified fact once**
+- [x] **V03 · Finalize a verified fact once**
   - Prerequisites · V02
   - Acceptance · Concurrent pair decisions freeze eligible fields and a random evidence handle. Emit one ReadingVerified per ID. Internal area-week queries return only verified inputs.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`
