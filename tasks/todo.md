@@ -304,7 +304,7 @@ Apply the [verification](../spec/SPEC-verification.md) specification, including 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`
   - Files · `backend/migrations/0301_decisions.sql`, `backend/src/lib.rs`, `backend/src/modules/verification/mod.rs`, `backend/src/modules/verification/screen.rs`, `backend/tests/verification.rs`
 
-- [ ] **V02 · Match independent participants**
+- [x] **V02 · Match independent participants**
   - Prerequisites · V01
   - Acceptance · Enforce separate accounts and installations plus carrier, cell, context, band and 24-hour limits. Match late evidence in either order. Test independent outages, successful probes and 15 versus 16 dB.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`

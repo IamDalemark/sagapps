@@ -1,3 +1,4 @@
+mod matching;
 mod screen;
 
 use crate::{
@@ -61,8 +62,11 @@ async fn consume(
     let Some(observation) = evidence(&mut **tx, accepted.reading_id).await? else {
         return Ok(());
     };
+    matching::lock(tx, &observation).await?;
     let screened = screen::screen(&observation);
-    sqlx::query(
+    let deadline = observation.captured_at + Duration::hours(72);
+    let now = clock.now();
+    let appended = sqlx::query(
         "WITH inserted AS (
             INSERT INTO decisions(reading_id,state,reason,deadline,revision,decided_at)
             VALUES ($1,$2,$3,$4,1,$5)
@@ -75,10 +79,13 @@ async fn consume(
     .bind(observation.id)
     .bind(screened.state)
     .bind(screened.reason)
-    .bind(observation.captured_at + Duration::hours(72))
-    .bind(clock.now())
+    .bind(deadline)
+    .bind(now)
     .execute(&mut **tx)
     .await?;
+    if appended.rows_affected() == 1 && screened.state == "pending" && deadline > now {
+        matching::record(tx, &observation, now).await?;
+    }
     Ok(())
 }
 

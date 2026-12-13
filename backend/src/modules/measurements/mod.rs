@@ -1,3 +1,4 @@
+pub(crate) mod cohort;
 mod envelope;
 mod history;
 mod ingest;

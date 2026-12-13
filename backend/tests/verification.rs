@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+static TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 struct TestClock(DateTime<Utc>);
 
 impl Clock for TestClock {
@@ -60,6 +62,22 @@ impl Phone {
             "signal_type":null,"signal_dbm":null,"download_kbps":null,"upload_kbps":null,
             "latency_ms":null,"probe_id":null,"null_reason":"no_service","outage_seconds":30
         })
+    }
+
+    async fn additional_installation(&self, db: &PgPool) -> Self {
+        let phone = Self {
+            account: self.account,
+            installation: Uuid::new_v4(),
+            key: SigningKey::random(&mut rand::rngs::OsRng),
+        };
+        sqlx::query("INSERT INTO installations(id,account_id,public_key) VALUES ($1,$2,$3)")
+            .bind(phone.installation)
+            .bind(phone.account)
+            .bind(phone.key.verifying_key().to_encoded_point(true).as_bytes())
+            .execute(db)
+            .await
+            .unwrap();
+        phone
     }
 
     fn measured(&self, captured: DateTime<Utc>, download: u32, upload: u32) -> Value {
@@ -166,6 +184,7 @@ async fn drain(db: &PgPool, clock: &TestClock) {
 
 #[tokio::test]
 async fn screens_versioned_events_and_records_one_initial_decision() {
+    let _guard = TESTS.lock().await;
     let db = support::database().await;
     let phone = Phone::new(&db).await;
     let at = "2026-09-10T04:21:00Z".parse::<DateTime<Utc>>().unwrap();
@@ -263,6 +282,159 @@ async fn screens_versioned_events_and_records_one_initial_decision() {
             [at, inconsistent, unhealthy, overlapping, nearby]
                 .map(|instant| instant - Duration::seconds(13)),
         )
+        .execute(&db)
+        .await
+        .unwrap();
+}
+
+async fn pair(db: &PgPool, left: Uuid, right: Uuid) -> Option<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT fields FROM peer_matches WHERE first_reading_id=$1 AND second_reading_id=$2",
+    )
+    .bind(left.min(right))
+    .bind(left.max(right))
+    .fetch_optional(db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn late_outages_match_in_either_delivery_order() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    let start = "2026-09-11T05:21:00Z".parse::<DateTime<Utc>>().unwrap();
+    for reverse in [false, true] {
+        let first = Phone::new(&db).await;
+        let second = Phone::new(&db).await;
+        let later = start + Duration::hours(23);
+        let uploaded = later + Duration::hours(47);
+        let clock = TestClock(uploaded);
+        let early_payload = first.outage(start);
+        let late_payload = second.outage(later);
+        let (early, late) = if reverse {
+            let late = second.accepted(&db, late_payload, uploaded, true).await.0;
+            drain(&db, &clock).await;
+            let early = first.accepted(&db, early_payload, start, true).await.0;
+            (early, late)
+        } else {
+            let early = first.accepted(&db, early_payload, start, true).await.0;
+            drain(&db, &TestClock(start)).await;
+            let late = second.accepted(&db, late_payload, uploaded, true).await.0;
+            (early, late)
+        };
+        drain(&db, &clock).await;
+        assert_eq!(pair(&db, early, late).await.unwrap(), ["no_service"]);
+        first.cleanup(&db).await;
+        second.cleanup(&db).await;
+    }
+}
+
+#[tokio::test]
+async fn matches_only_the_same_cohort_with_independent_accounts_and_installations() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    let first = Phone::new(&db).await;
+    let second = Phone::new(&db).await;
+    let same_owner = first.additional_installation(&db).await;
+    let same_installation = Phone {
+        account: second.account,
+        installation: first.installation,
+        key: first.key.clone(),
+    };
+    let at = "2026-09-17T05:21:00Z".parse::<DateTime<Utc>>().unwrap();
+    let now = at + Duration::hours(25);
+    let clock = TestClock(now);
+    let subject = first.accepted(&db, first.outage(at), at, true).await.0;
+    let duplicate_owner = same_owner
+        .accepted(&db, same_owner.outage(at), at, true)
+        .await
+        .0;
+    let duplicate_installation = same_installation
+        .accepted(&db, same_installation.outage(at), at, true)
+        .await
+        .0;
+    let mut excluded = vec![duplicate_owner, duplicate_installation];
+    for (key, value) in [
+        ("cell", json!("8868752007fffff")),
+        ("carrier", json!("Smart")),
+        ("context", json!("outdoor")),
+        ("captured_at", json!(at + Duration::hours(6))),
+        (
+            "captured_at",
+            json!(at + Duration::hours(24) + Duration::seconds(1)),
+        ),
+    ] {
+        let mut payload = second.outage(at);
+        payload[key] = value;
+        excluded.push(second.accepted(&db, payload, now, true).await.0);
+    }
+    let boundary = at + Duration::hours(24);
+    let valid = second
+        .accepted(&db, second.outage(boundary), now, true)
+        .await
+        .0;
+    drain(&db, &clock).await;
+    assert_eq!(pair(&db, subject, valid).await.unwrap(), ["no_service"]);
+    for candidate in excluded {
+        assert!(pair(&db, subject, candidate).await.is_none());
+    }
+    first.cleanup(&db).await;
+    second.cleanup(&db).await;
+}
+
+fn signal(payload: &mut Value, strength: i16) {
+    payload["radio"] = json!("LTE");
+    payload["signal_type"] = json!("lte_rsrp");
+    payload["signal_dbm"] = json!(strength);
+    payload["null_reason"] = if payload["outcome"] == "measured" {
+        Value::Null
+    } else {
+        json!("passive")
+    };
+}
+
+#[tokio::test]
+async fn corroborates_signal_at_fifteen_db_and_keeps_valid_probe_speed_variation() {
+    let _guard = TESTS.lock().await;
+    let db = support::database().await;
+    let first = Phone::new(&db).await;
+    let second = Phone::new(&db).await;
+    let third = Phone::new(&db).await;
+    let at = "2026-09-21T05:21:00Z".parse::<DateTime<Utc>>().unwrap();
+    let now = at + Duration::minutes(10);
+    let clock = TestClock(now);
+    let mut ids = Vec::new();
+    for (phone, strength) in [(&first, -90), (&second, -105), (&third, -106)] {
+        let mut payload = phone.outage(at);
+        payload["outcome"] = json!("signal_only");
+        payload["outage_seconds"] = Value::Null;
+        signal(&mut payload, strength);
+        ids.push(phone.accepted(&db, payload, now, true).await.0);
+    }
+    let mut slow = first.measured(at, 599, 250);
+    signal(&mut slow, -90);
+    let slow = first.accepted(&db, slow, now, true).await.0;
+    let mut fast = second.measured(at, 4096, 250);
+    signal(&mut fast, -106);
+    let fast = second.accepted(&db, fast, now, true).await.0;
+    let suspect = third
+        .accepted(&db, third.measured(at, 4096, 500), now, true)
+        .await
+        .0;
+    tokio::join!(drain(&db, &clock), drain(&db, &clock));
+    assert_eq!(pair(&db, ids[0], ids[1]).await.unwrap(), ["signal_dbm"]);
+    assert!(pair(&db, ids[0], ids[2]).await.is_none());
+    assert_eq!(
+        pair(&db, slow, fast).await.unwrap(),
+        ["download_kbps", "upload_kbps", "latency_ms"]
+    );
+    assert!(pair(&db, slow, suspect).await.is_none());
+    assert!(pair(&db, ids[0], fast).await.is_none());
+    first.cleanup(&db).await;
+    second.cleanup(&db).await;
+    third.cleanup(&db).await;
+    sqlx::query("DELETE FROM probe_health WHERE sampled_at=$1")
+        .bind(at - Duration::seconds(13))
         .execute(&db)
         .await
         .unwrap();
