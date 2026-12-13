@@ -54,3 +54,6 @@ internal fun observation(
     "signalType" to signal?.let { if (radio == "NR") "nr_ss_rsrp" else "lte_rsrp" }
   )
 }
+
+internal fun canMeasure(level: Int, scale: Int, plugged: Boolean, saver: Boolean): Boolean =
+  !saver && scale > 0 && level in 0..scale && (plugged || level.toLong() * 100 >= scale.toLong() * 20)

@@ -109,3 +109,12 @@ export async function deleteMember(id: string, token: string) {
   blocked.delete(pendingKey(id));
   await SecureStore.deleteItemAsync(pendingKey(id)).catch(() => undefined);
 }
+
+// An offline capture may use an already loaded grant. Upload always checks the server.
+export async function canCapture(member: Member, automatic: boolean) {
+  const key = pendingKey(member.id);
+  const version = generation;
+  return member.enrolled && member.consent.manual && member.consent.revision > 0 &&
+    (!automatic || member.consent.background) && !blocked.has(key) &&
+    !(await SecureStore.getItemAsync(key)) && version === generation;
+}

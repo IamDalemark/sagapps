@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RadioStateTest {
+  @Test fun powerGateRequiresKnownPowerAndRespectsCharging() {
+    assertEquals(false, canMeasure(19, 100, false, false))
+    assertEquals(true, canMeasure(20, 100, false, false))
+    assertEquals(true, canMeasure(10, 100, true, false))
+    assertEquals(false, canMeasure(100, 100, true, true))
+    assertEquals(false, canMeasure(-1, 100, false, false))
+  }
+
   @Test fun permissionGuardSkipsCollectionAndHandlesRevocation() {
     assertEquals("unavailable", guarded(false) { error("must not access telephony") }["state"])
     assertEquals("unavailable", guarded(true) { throw SecurityException() }["state"])

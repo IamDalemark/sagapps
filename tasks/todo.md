@@ -212,25 +212,25 @@ Apply the [measurements](../spec/SPEC-measurements.md) specification, including 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test measurements`
   - Files · `backend/src/modules/measurements/mod.rs`, `backend/src/modules/measurements/ingest.rs`, `backend/src/modules/measurements/history.rs`, `backend/tests/measurements.rs`
 
-- [ ] **M04 · Select a valid radio and coarse cell**
+- [x] **M04 · Select a valid radio and coarse cell**
   - Prerequisites · I09, P13
   - Acceptance · Reject ambiguous SIM, roaming, poor or stale fixes, disabled data and noncellular probes. Store only cell and accuracy. Fresh LTE and NR metrics stay distinct. Stale values become null.
   - Verify · `npm --prefix mobile test -- --runInBand capture`
   - Files · `mobile/modules/radio/android/src/main/java/expo/modules/radio/RadioState.kt`, `mobile/modules/radio/android/src/main/java/expo/modules/radio/RadioModule.kt`, `mobile/src/features/measurements/capture.ts`, `mobile/src/features/measurements/capture.test.ts`, `mobile/modules/radio/index.ts`
 
-- [ ] **M05 · Recognize offline evidence**
+- [x] **M05 · Recognize offline evidence**
   - Prerequisites · M04
   - Acceptance · Two qualifying out-of-service observations in one cell at least 30 seconds apart produce a candidate. Airplane mode, route changes, timeout and unknown operator never do.
   - Verify · `npm --prefix mobile test -- --runInBand offline`
   - Files · `mobile/src/features/measurements/capture.ts`, `mobile/src/features/measurements/offline.ts`, `mobile/src/features/measurements/offline.test.ts`
 
-- [ ] **M06 · Enforce the data budget**
+- [x] **M06 · Enforce the data budget**
   - Prerequisites · M05
   - Acceptance · Reserve bytes before probing, retain interrupted reservations across restarts, enforce the 5 MiB Manila daily limit and the automatic count and spacing caps. Low battery and power saver suppress work.
   - Verify · `npm --prefix mobile test -- --runInBand budget`
   - Files · `mobile/src/features/measurements/budget.ts`, `mobile/src/features/measurements/budget.test.ts`, `mobile/src/features/measurements/capture.ts`
 
-- [ ] **M07 · Measure short active tests**
+- [x] **M07 · Measure short active tests**
   - Prerequisites · M01, M06
   - Acceptance · The three-ping median and server-confirmed byte counts produce decimal kbps. The 524288-byte example yields 4096 kbps. Abort after 15 seconds or transport change.
   - Verify · `npm --prefix mobile test -- --runInBand probe`
