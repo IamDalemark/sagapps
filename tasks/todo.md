@@ -378,7 +378,7 @@ Apply the [proofs](../spec/SPEC-proofs.md) specification, including its success 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test proofs`
   - Files · `backend/migrations/0411_batches.sql`, `backend/src/modules/proofs/mod.rs`, `backend/src/modules/proofs/batch.rs`, `backend/tests/proofs.rs`
 
-- [ ] **H04 · Validate chain identity and finality**
+- [x] **H04 · Validate chain identity and finality**
   - Prerequisites · H01, P06
   - Acceptance · Refuse mainnet, unexpected bytecode and chain IDs. Track the finality method. Exercise pending receipt, replaced block, finalized block and provisional 12-block confirmation.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test chain`
