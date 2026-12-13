@@ -1,6 +1,6 @@
 use sagapps::{
     modules::{measurements::probes, verification},
-    platform::{idempotency, outbox},
+    platform::{idempotency, outbox, policy::SystemClock},
 };
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::{env, error::Error, net::SocketAddr, time::Duration};
@@ -16,6 +16,9 @@ async fn maintain(db: PgPool) {
         }
         if idempotency::purge_expired(&db).await.is_err() {
             eprintln!("request cache cleanup failed");
+        }
+        if verification::expire_due(&db, &SystemClock).await.is_err() {
+            eprintln!("verification expiry unavailable");
         }
         match outbox::alert_count(&db).await {
             Ok(0) => (),
@@ -64,7 +67,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     sqlx::query(
         "SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health,
-         decisions, peer_matches, verified_facts LIMIT 0",
+         decisions, peer_matches, verified_facts, review_actions, verification_incidents LIMIT 0",
     )
     .execute(&db)
     .await

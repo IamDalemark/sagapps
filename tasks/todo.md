@@ -316,7 +316,7 @@ Apply the [verification](../spec/SPEC-verification.md) specification, including 
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`
   - Files · `backend/src/modules/verification/mod.rs`, `backend/src/modules/verification/facts.rs`, `backend/src/modules/verification/matching.rs`, `backend/tests/verification.rs`
 
-- [ ] **V04 · Resolve flags and deadlines**
+- [x] **V04 · Resolve flags and deadlines**
   - Prerequisites · V03
   - Acceptance · Only authorized reviewers may clear or reject another owner’s flag with a reason and expected revision. No forced verification. Unresolved items expire after 72 hours. Incidents preserve originals.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test verification`

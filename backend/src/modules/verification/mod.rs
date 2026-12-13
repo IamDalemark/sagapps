@@ -1,8 +1,12 @@
+mod expiry;
 mod facts;
 mod matching;
+mod review;
 mod screen;
 
+pub use expiry::expire_due;
 pub use facts::{VerifiedFact, verified_fact, verified_for_area_week};
+pub use review::area_week_on_hold;
 
 use crate::{
     modules::measurements::evidence,
@@ -19,6 +23,10 @@ use uuid::Uuid;
 
 const CONSUMER: &str = "verification";
 const TOPIC: &str = "ReadingAccepted";
+
+pub fn routes() -> axum::Router<PgPool> {
+    review::routes()
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

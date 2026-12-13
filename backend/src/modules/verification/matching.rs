@@ -36,7 +36,8 @@ pub(super) async fn record(
     let ids: Vec<_> = candidates.iter().map(|candidate| candidate.id).collect();
     let eligible: HashMap<Uuid, bool> = sqlx::query_as(
         "SELECT reading_id,state='pending' FROM decisions WHERE reading_id=ANY($1)
-         AND (state='verified' OR (state='pending' AND deadline>$2))",
+         AND (state='verified' OR (state='pending' AND deadline>$2))
+         ORDER BY reading_id FOR UPDATE",
     )
     .bind(ids)
     .bind(now)
