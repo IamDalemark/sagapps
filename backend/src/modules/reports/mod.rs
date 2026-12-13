@@ -1,3 +1,4 @@
+pub mod comparison;
 mod preview;
 
 use crate::platform::policy::{Clock, SystemClock};

@@ -6,7 +6,8 @@ use super::{
 };
 use crate::{modules::verification::VerifiedFact, platform::policy::parent_area};
 use chrono::{Datelike, NaiveDate, Weekday};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
@@ -35,12 +36,12 @@ impl<'a> Filters<'a> {
     }
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
     pub week: NaiveDate,
-    pub count_unit: &'static str,
-    pub median_method: &'static str,
-    pub service_method: &'static str,
+    pub count_unit: Cow<'static, str>,
+    pub median_method: Cow<'static, str>,
+    pub service_method: Cow<'static, str>,
     pub metrics: SliceMetrics,
 }
 
@@ -129,6 +130,18 @@ impl AreaCoverage {
             .collect();
         rollup(self.week, &rows)
     }
+
+    pub fn week(&self) -> NaiveDate {
+        self.week
+    }
+
+    pub fn cells(&self) -> &BTreeSet<String> {
+        &self.cells
+    }
+
+    pub fn visible_slices(&self) -> impl Iterator<Item = (&SliceKey, &SliceMetrics)> {
+        self.slices.iter()
+    }
 }
 
 fn median<T: Copy>(
@@ -163,9 +176,9 @@ fn rollup(week: NaiveDate, rows: &[&SliceMetrics]) -> Summary {
         |a: f64, b: f64| ((a * 10.0).round() + (b * 10.0).round() + 1.0).div_euclid(2.0) / 10.0;
     Summary {
         week,
-        count_unit: "observations_across_slices",
-        median_method: "median_of_visible_slice_medians",
-        service_method: "summed_failures_over_summed_observations",
+        count_unit: Cow::Borrowed("observations_across_slices"),
+        median_method: Cow::Borrowed("median_of_visible_slice_medians"),
+        service_method: Cow::Borrowed("summed_failures_over_summed_observations"),
         metrics: SliceMetrics {
             service: service_ratio(failures, count),
             download_mbps: median(rows, |m| m.download_mbps, f64::total_cmp, speed),

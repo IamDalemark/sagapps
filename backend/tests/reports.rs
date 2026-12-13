@@ -6,7 +6,12 @@ use axum::{
     http::{Request, StatusCode},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use sagapps::modules::coverage::AreaCoverage;
 use sagapps::modules::coverage::release::{State, freeze, quarantine};
+use sagapps::modules::reports::comparison::{
+    ReleaseInfo, ReportMetric, ReportParams, build_report,
+};
+use sagapps::modules::verification::VerifiedFact;
 use sagapps::platform::policy::{ManualClock, SyntheticPilot, manila_band, manila_week};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -439,4 +444,176 @@ async fn operator_verifies_digest_and_empty_delayed_quarantined_releases_stay_un
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+fn fixture_facts(raw: &Value) -> (String, NaiveDate, Vec<String>, Vec<VerifiedFact>) {
+    let area = raw["area"].as_str().unwrap().to_owned();
+    let week: NaiveDate = raw["week"].as_str().unwrap().parse().unwrap();
+    let cells: Vec<String> = raw["configured_cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    let mut facts = Vec::new();
+    let mut next_id = 1u128;
+    let week_start: DateTime<Utc> =
+        week.and_hms_opt(0, 0, 0).unwrap().and_utc() - Duration::hours(8);
+
+    for slice in raw["slices"].as_array().unwrap() {
+        let cell = slice["cell"].as_str().unwrap().to_owned();
+        let carrier = slice["carrier"].as_str().unwrap().to_owned();
+        let band = slice["band"].as_i64().unwrap() as i16;
+        let context = slice["context"].as_str().unwrap().to_owned();
+        let contributors = slice["contributors"].as_u64().unwrap() as usize;
+        let captured_at = week_start + Duration::hours(band as i64 * 6 + 1);
+        let available = slice["available"].as_array().unwrap();
+        let dl = slice["download_kbps"].as_array().unwrap();
+        let ul = slice["upload_kbps"].as_array().unwrap();
+        let lat = slice["latency_ms"].as_array().unwrap();
+        let sig_type = slice["signal_type"].as_str().map(str::to_owned);
+        let sig_dbm = slice["signal_dbm"].as_array().unwrap();
+
+        for (i, avail) in available.iter().enumerate().take(contributors) {
+            let id = Uuid::from_u128(next_id);
+            next_id += 1;
+            let dl_v = dl.get(i).and_then(|v| v.as_i64());
+            let ul_v = ul.get(i).and_then(|v| v.as_i64());
+            let lat_v = lat.get(i).and_then(|v| v.as_i64()).map(|v| v as i32);
+            let sig_v = sig_dbm.get(i).and_then(|v| v.as_i64()).map(|v| v as i16);
+            let mut mask = 1i16;
+            if dl_v.is_some() {
+                mask |= 2;
+            }
+            if ul_v.is_some() {
+                mask |= 4;
+            }
+            if lat_v.is_some() {
+                mask |= 8;
+            }
+            if sig_v.is_some() {
+                mask |= 16;
+            }
+            facts.push(VerifiedFact {
+                reading_id: id,
+                evidence_handle: id,
+                account_id: Uuid::from_u128(10_000 + i as u128),
+                digest: format!("{:064x}", id.as_u128()),
+                captured_at,
+                decided_at: captured_at + Duration::minutes(1),
+                area: area.clone(),
+                week,
+                cell: cell.clone(),
+                carrier: carrier.clone(),
+                band,
+                context: context.clone(),
+                consent_revision: 1,
+                policy_version: "pilot-v1".into(),
+                field_mask: mask,
+                service_available: avail.as_bool(),
+                download_kbps: dl_v,
+                upload_kbps: ul_v,
+                latency_ms: lat_v,
+                signal_type: sig_type.clone().filter(|_| sig_v.is_some()),
+                signal_dbm: sig_v,
+            });
+        }
+    }
+    (area, week, cells, facts)
+}
+
+#[test]
+fn compares_only_overlapping_visible_slices_and_peak_bands_with_counts_units_and_limitations() {
+    let raw: Value = serde_json::from_str(include_str!("../../fixtures/report.json")).unwrap();
+    let (area, week, cells, facts) = fixture_facts(&raw);
+    let cell_refs: Vec<&str> = cells.iter().map(String::as_str).collect();
+    let area_cov = AreaCoverage::build(&area, week, &cell_refs, &facts).unwrap();
+
+    let release = ReleaseInfo {
+        id: Uuid::from_u128(999),
+        version: 1,
+        method: "visible-slices-v1".into(),
+        cutoff: "2026-12-23T16:00:00Z".parse().unwrap(),
+        generated_at: "2026-12-23T17:00:00Z".parse().unwrap(),
+        digest: "0xdeadbeef".into(),
+        delayed: false,
+    };
+    let params = ReportParams::new(area.clone(), week, None, None, None, None).unwrap();
+    let report = build_report(release, &area_cov, params);
+
+    assert_eq!(report.configured_cell_count, 4);
+    // DITO's 4-person slice in cell 4 is suppressed, so only 3 cells are publishable.
+    assert_eq!(report.publishable_cell_count, 3);
+    assert!(!report.limitations.is_empty());
+    assert_eq!(report.dead_zones.len(), 1);
+    assert_eq!(report.dead_zones[0].cell, "8868752023fffff");
+
+    // Globe (cells 1-2) vs Smart (cells 2-3): download and service comparisons use ONLY cell 2 (8868752021fffff).
+    let dl_cmp = report
+        .carrier_comparisons
+        .iter()
+        .find(|c| {
+            c.carrier_a == "Globe" && c.carrier_b == "Smart" && c.metric == ReportMetric::Download
+        })
+        .unwrap();
+    assert!(dl_cmp.comparable);
+    assert_eq!(dl_cmp.intersection_size, 1);
+    assert_eq!(dl_cmp.overlapping_cells, vec!["8868752021fffff"]);
+    assert_eq!(dl_cmp.carrier_a_value, Some(5.0));
+    assert_eq!(dl_cmp.carrier_a_count, Some(5));
+    assert_eq!(dl_cmp.carrier_b_value, Some(12.0));
+    assert_eq!(dl_cmp.carrier_b_count, Some(5));
+    assert_eq!(dl_cmp.unit, "Mbps");
+    assert_eq!(dl_cmp.better_carrier.as_deref(), Some("Smart"));
+
+    let svc_cmp = report
+        .carrier_comparisons
+        .iter()
+        .find(|c| {
+            c.carrier_a == "Globe" && c.carrier_b == "Smart" && c.metric == ReportMetric::Service
+        })
+        .unwrap();
+    assert!(svc_cmp.comparable);
+    assert_eq!(svc_cmp.intersection_size, 1);
+    assert_eq!(svc_cmp.overlapping_cells, vec!["8868752021fffff"]);
+    assert_eq!(svc_cmp.carrier_a_value, Some(0.0));
+    assert_eq!(svc_cmp.carrier_a_count, Some(5));
+    assert_eq!(svc_cmp.carrier_b_value, Some(20.0));
+    assert_eq!(svc_cmp.carrier_b_count, Some(5));
+    assert_eq!(svc_cmp.unit, "percent");
+    assert_eq!(svc_cmp.better_carrier.as_deref(), Some("Globe"));
+
+    // DITO (suppressed 4-person slice) vs Globe has zero intersection and no ranking.
+    let dito_cmp = report
+        .carrier_comparisons
+        .iter()
+        .find(|c| {
+            c.carrier_a == "DITO" && c.carrier_b == "Globe" && c.metric == ReportMetric::Download
+        })
+        .unwrap();
+    assert!(!dito_cmp.comparable);
+    assert_eq!(dito_cmp.intersection_size, 0);
+    assert_eq!(dito_cmp.status, "no_comparable_evidence");
+    assert_eq!(dito_cmp.better_carrier, None);
+
+    // Peak comparison for Globe in cell 2 (bands 0 and 2) exists; cell 1 (only band 0) does not.
+    let globe_peak = report
+        .peak_comparisons
+        .iter()
+        .find(|p| {
+            p.cell == "8868752021fffff"
+                && p.carrier == "Globe"
+                && p.metric == ReportMetric::Download
+        })
+        .unwrap();
+    assert_eq!(globe_peak.bands.len(), 2);
+    assert_eq!(globe_peak.best_band, 0);
+    assert_eq!(globe_peak.worst_band, 2);
+    assert_eq!(globe_peak.unit, "Mbps");
+    assert!(
+        !report
+            .peak_comparisons
+            .iter()
+            .any(|p| p.cell == "886875202bfffff")
+    );
 }

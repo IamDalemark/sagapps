@@ -434,7 +434,7 @@ Apply the [reports](../spec/SPEC-reports.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`
   - Files · `backend/src/lib.rs`, `backend/src/modules/reports/mod.rs`, `backend/src/modules/reports/preview.rs`, `backend/src/modules/buyer_access/catalog.rs`, `backend/tests/reports.rs`
 
-- [ ] **R02 · Compare common evidence**
+- [x] **R02 · Compare common evidence**
   - Prerequisites · R01
   - Acceptance · Only overlapping visible slices contribute to carrier or peak comparisons. Display counts, units and limitations. The fixture with cells 1–2 and 2–3 compares only cell 2.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test reports`

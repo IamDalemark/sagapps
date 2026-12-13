@@ -1,0 +1,91 @@
+{
+  "synthetic": true,
+  "area": "876875202ffffff",
+  "week": "2026-12-14",
+  "configured_cells": [
+    "886875202bfffff",
+    "8868752021fffff",
+    "8868752023fffff",
+    "8868752025fffff"
+  ],
+  "slices": [
+    {
+      "cell": "886875202bfffff",
+      "carrier": "Globe",
+      "band": 0,
+      "context": "unknown",
+      "contributors": 5,
+      "available": [true, true, true, true, true],
+      "download_kbps": [50000, 50000, 50000, 50000, 50000],
+      "upload_kbps": [10000, 10000, 10000, 10000, 10000],
+      "latency_ms": [20, 20, 20, 20, 20],
+      "signal_type": "lte_rsrp",
+      "signal_dbm": [-85, -85, -85, -85, -85]
+    },
+    {
+      "cell": "8868752021fffff",
+      "carrier": "Globe",
+      "band": 0,
+      "context": "unknown",
+      "contributors": 5,
+      "available": [true, true, true, true, true],
+      "download_kbps": [5000, 5000, 5000, 5000, 5000],
+      "upload_kbps": [2000, 2000, 2000, 2000, 2000],
+      "latency_ms": [40, 40, 40, 40, 40],
+      "signal_type": "lte_rsrp",
+      "signal_dbm": [-95, -95, -95, -95, -95]
+    },
+    {
+      "cell": "8868752021fffff",
+      "carrier": "Globe",
+      "band": 2,
+      "context": "unknown",
+      "contributors": 5,
+      "available": [true, true, true, true, true],
+      "download_kbps": [2000, 2000, 2000, 2000, 2000],
+      "upload_kbps": [1000, 1000, 1000, 1000, 1000],
+      "latency_ms": [60, 60, 60, 60, 60],
+      "signal_type": "lte_rsrp",
+      "signal_dbm": [-100, -100, -100, -100, -100]
+    },
+    {
+      "cell": "8868752021fffff",
+      "carrier": "Smart",
+      "band": 0,
+      "context": "unknown",
+      "contributors": 5,
+      "available": [false, true, true, true, true],
+      "download_kbps": [12000, 12000, 12000, 12000, 12000],
+      "upload_kbps": [4000, 4000, 4000, 4000, 4000],
+      "latency_ms": [25, 25, 25, 25, 25],
+      "signal_type": "lte_rsrp",
+      "signal_dbm": [-88, -88, -88, -88, -88]
+    },
+    {
+      "cell": "8868752023fffff",
+      "carrier": "Smart",
+      "band": 0,
+      "context": "unknown",
+      "contributors": 5,
+      "available": [false, false, false, false, false],
+      "download_kbps": [],
+      "upload_kbps": [],
+      "latency_ms": [],
+      "signal_type": null,
+      "signal_dbm": []
+    },
+    {
+      "cell": "8868752025fffff",
+      "carrier": "DITO",
+      "band": 0,
+      "context": "unknown",
+      "contributors": 4,
+      "available": [true, true, true, true],
+      "download_kbps": [30000, 30000, 30000, 30000],
+      "upload_kbps": [8000, 8000, 8000, 8000],
+      "latency_ms": [18, 18, 18, 18],
+      "signal_type": "lte_rsrp",
+      "signal_dbm": [-82, -82, -82, -82]
+    }
+  ]
+}
