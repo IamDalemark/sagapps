@@ -474,7 +474,7 @@ Apply the [public-map](../spec/SPEC-public-map.md) specification, including its 
   - Verify · `npm --prefix mobile test -- --runInBand overlay`
   - Files · `mobile/src/app/index.tsx`, `mobile/src/features/public-map/Overlay.tsx`, `mobile/src/features/public-map/Legend.tsx`, `mobile/src/features/public-map/overlay.test.tsx`, `mobile/src/api.ts`
 
-- [ ] **A03 · Add search, comparison and accessible detail**
+- [x] **A03 · Add search, comparison and accessible detail**
   - Prerequisites · A02
   - Acceptance · Local search and the area list work without permission. Selection and carrier comparison match the chosen week, band, context, signal type and legend. No suppressed count appears.
   - Verify · `npm --prefix mobile test -- --runInBand filters`

@@ -2,13 +2,16 @@ import { RadioCheck } from "../components/RadioCheck";
 import { Link } from "expo-router";
 import { useSession } from "../features/identity/Session";
 import Mapbox from "@rnmapbox/maps";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import * as Location from "expo-location";
-import { checkService, publicConfig, type MapArea } from "../api";
+import { checkService, publicConfig, type MapArea, type MapFilters } from "../api";
 import { Overlay, cellPolygons } from "../features/public-map/Overlay";
+import { AreaList } from "../features/public-map/AreaList";
+import { Detail } from "../features/public-map/Detail";
+import { Filters } from "../features/public-map/Filters";
 import { Legend } from "../features/public-map/Legend";
 import { useMapCatalog, useMapSnapshot } from "../features/public-map/useMapData";
 
@@ -126,15 +129,22 @@ function Basemap({ area, shape, onSelect }: BasemapProps) {
 export default function Guest() {
   const { signedIn } = useSession();
   const catalog = useMapCatalog();
-  const area = catalog.data?.areas[0];
-  const week = catalog.data?.latest_week;
-  const carrier = catalog.data?.carriers.includes("Globe") ? "Globe" : catalog.data?.carriers[0];
-  const snapshot = useMapSnapshot(area && week && carrier
-    ? { area: area.area, week, carrier, metric: "service" }
-    : null);
-  const shape = cellPolygons(snapshot.data ? area?.cells ?? [] : [], snapshot.data?.cells ?? [], "service");
+  const [choices, setChoices] = useState<Partial<MapFilters>>({});
   const [selected, setSelected] = useState<string>();
-  const selectedCell = snapshot.data?.cells.find(row => row.cell === selected);
+  const [comparison, compare] = useState("");
+  const area = catalog.data?.areas.find(item => item.area === choices.area) ?? catalog.data?.areas[0];
+  const week = choices.week ?? catalog.data?.latest_week;
+  const carriers = catalog.data?.carriers ?? [];
+  const carrier = choices.carrier ?? (carriers.includes("Globe") ? "Globe" : carriers[0]);
+  const metric = choices.metric ?? "service";
+  const filters: MapFilters | null = area && week && carrier
+    ? { area: area.area, week, carrier, metric, band: choices.band, context: choices.context }
+    : null;
+  const snapshot = useMapSnapshot(filters);
+  const shape = useMemo(() => cellPolygons(
+    snapshot.data ? area?.cells ?? [] : [], snapshot.data?.cells ?? [], metric,
+  ), [snapshot.data, area, metric]);
+  const selectedIndex = selected != null && area ? area.cells.indexOf(selected) : -1;
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -154,9 +164,26 @@ export default function Guest() {
         </View>
         <Text accessibilityRole="header" style={styles.title}>Coverage map</Text>
         <Basemap area={area} shape={shape} onSelect={setSelected} />
-        {week && carrier && <Legend week={week} carrier={carrier} metric="service" />}
-        {selectedCell && <Text>{selectedCell.cell} · {selectedCell.selected.value == null
-          ? "Insufficient evidence" : `${selectedCell.selected.value}% observed service failures`}</Text>}
+        {week && carrier && <Legend week={week} carrier={carrier} metric={metric} />}
+        {snapshot.data && <Text>Published {snapshot.data.release.generated_at.slice(0, 10)} UTC</Text>}
+        {filters && !snapshot.data && !snapshot.failed &&
+          <Text accessibilityLiveRegion="polite">Loading weekly coverage…</Text>}
+        {catalog.data && filters && <Filters catalog={catalog.data} filters={filters}
+          change={patch => setChoices(previous => ({ ...previous, ...patch }))}
+          reset={() => { setChoices(previous => ({ area: previous.area })); compare(""); }} />}
+        {catalog.data && <AreaList areas={catalog.data.areas} active={area?.area}
+          rows={snapshot.data?.cells} metric={metric} selected={selected} onCell={setSelected}
+          onArea={next => {
+            if (next !== area?.area) {
+              setChoices(previous => ({ ...previous, area: next }));
+              setSelected(undefined);
+              compare("");
+            }
+          }} />}
+        {area && selected && selectedIndex >= 0 && filters && snapshot.data &&
+          <Detail label={`${area.label} · Cell ${selectedIndex + 1}`} cell={selected}
+            filters={filters} snapshot={snapshot.data} carriers={carriers} comparison={comparison} compare={compare}
+            close={() => { setSelected(undefined); compare(""); }} />}
         {(catalog.failed || snapshot.failed) && (
           <Pressable accessibilityRole="button" onPress={catalog.failed ? catalog.retry : snapshot.retry}>
             <Text style={styles.retry}>Coverage unavailable. Try again</Text>
