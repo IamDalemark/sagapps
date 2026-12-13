@@ -1,4 +1,7 @@
-use sagapps::platform::{idempotency, outbox};
+use sagapps::{
+    modules::measurements::probes,
+    platform::{idempotency, outbox},
+};
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::{env, error::Error, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
@@ -8,6 +11,9 @@ async fn maintain(db: PgPool) {
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         interval.tick().await;
+        if probes::sample_health(&db).await.is_err() {
+            eprintln!("probe health unavailable");
+        }
         if idempotency::purge_expired(&db).await.is_err() {
             eprintln!("request cache cleanup failed");
         }
@@ -56,7 +62,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if !addr.ip().is_loopback() {
         return Err("serve on loopback behind local HTTPS only".into());
     }
-    sqlx::query("SELECT 1 FROM mutation_requests, outbox_deliveries LIMIT 0")
+    sqlx::query("SELECT 1 FROM mutation_requests, outbox_deliveries, probe_health LIMIT 0")
         .execute(&db)
         .await
         .map_err(|_| "run sagapps migrate first")?;

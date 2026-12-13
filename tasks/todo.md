@@ -194,19 +194,19 @@ Apply the [identity](../spec/SPEC-identity.md) specification, including its succ
 
 Apply the [measurements](../spec/SPEC-measurements.md) specification, including its success criteria and boundaries.
 
-- [ ] **M01 · Serve bounded cellular probes**
+- [x] **M01 · Serve bounded cellular probes**
   - Prerequisites · I09, P13
   - Acceptance · Authenticated, rate-limited challenges bind an installation to one uncached session with three pings, download and upload. Persist timing, byte receipts and endpoint health without retaining payloads.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test measurements`
   - Files · `backend/migrations/0201_probes.sql`, `backend/src/lib.rs`, `backend/src/modules/measurements/mod.rs`, `backend/src/modules/measurements/probes.rs`, `backend/tests/measurements.rs`
 
-- [ ] **M02 · Accept signed observation batches**
+- [x] **M02 · Accept signed observation batches**
   - Prerequisites · M01
   - Acceptance · Validate at most 20 items independently. Reject precise coordinates, unknown fields, invalid signatures, stale grants, unsupported units and captures outside the 48-hour or five-minute bounds.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test measurements`
   - Files · `backend/migrations/0202_readings.sql`, `backend/src/modules/measurements/mod.rs`, `backend/src/modules/measurements/ingest.rs`, `backend/src/modules/measurements/envelope.rs`, `backend/tests/measurements.rs`
 
-- [ ] **M03 · Deduplicate and expose owner history**
+- [x] **M03 · Deduplicate and expose owner history**
   - Prerequisites · M02
   - Acceptance · A replay after a dropped response returns one receipt. Changed digests or probe reuse conflict. Emit ReadingAccepted once and expose private paged history and evidence lookup.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test measurements`
