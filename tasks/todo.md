@@ -502,7 +502,7 @@ Apply the [public-map](../spec/SPEC-public-map.md) specification, including its 
 
 Apply the [rewards](../spec/SPEC-rewards.md) specification, including its success criteria and boundaries.
 
-- [ ] **L01 · Create a balanced test ledger**
+- [x] **L01 · Create a balanced test ledger**
   - Prerequisites · V03, G03, B03
   - Acceptance · Append-only postings conserve micro-SGP, reject overflow, prevent duplicate sources and record linked corrections. Unfunded obligations remain visible and negative spendable balances are impossible.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`

@@ -8,6 +8,7 @@ pub mod modules {
     pub mod proofs;
     pub mod public_map;
     pub mod reports;
+    pub mod rewards;
     pub mod verification;
 }
 
