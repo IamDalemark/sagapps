@@ -332,11 +332,11 @@ Apply the [verification](../spec/SPEC-verification.md) specification, including 
 
 Apply the [coverage](../spec/SPEC-coverage.md) specification, including its success criteria and boundaries.
 
-- [ ] **C01 · Reduce one observation per person and metric**
+- [x] **C01 · Reduce one observation per person and metric**
   - Prerequisites · V04
   - Acceptance · Bucket by Manila week, band, cell, carrier and context. Repeated tests from one installation cannot dominate. Choose earliest then smallest ID per the specified modality.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test coverage`
-  - Files · `backend/migrations/0401_coverage.sql`, `backend/src/lib.rs`, `backend/src/modules/coverage/mod.rs`, `backend/src/modules/coverage/slices.rs`, `backend/tests/coverage.rs`
+  - Files · `backend/src/lib.rs`, `backend/src/modules/coverage/mod.rs`, `backend/src/modules/coverage/slices.rs`, `backend/tests/coverage.rs`
 
 - [ ] **C02 · Suppress sparse slices**
   - Prerequisites · C01

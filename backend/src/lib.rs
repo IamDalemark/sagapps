@@ -1,6 +1,7 @@
 pub mod platform;
 pub mod modules {
     pub mod buyer_access;
+    pub mod coverage;
     pub mod identity;
     pub mod measurements;
     pub mod verification;

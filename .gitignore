@@ -16,6 +16,7 @@ backend/target/
 node_modules/
 .expo/
 coverage/
+!/backend/src/modules/coverage/
 mobile/android/
 mobile/ios/
 mobile/dist/
