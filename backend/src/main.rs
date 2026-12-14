@@ -1,10 +1,6 @@
 use sagapps::{
     modules::{bounties, measurements::probes, proofs, rewards, verification},
-    platform::{
-        chain::{Deployment, LocalChain},
-        idempotency, outbox,
-        policy::SystemClock,
-    },
+    platform::{chain::LocalChain, idempotency, outbox, policy::SystemClock},
 };
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::{env, error::Error, net::SocketAddr, time::Duration};
@@ -18,15 +14,16 @@ fn local_registry(chain: Option<&str>, address: Option<&str>) -> Option<[u8; 20]
 
 fn anchor_chain() -> Option<LocalChain> {
     let path = env::var("SAGAPPS_REGISTRY_MANIFEST").ok()?;
-    let deployment: Deployment = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let client =
+        LocalChain::from_manifest(&env::var("RPC_URL").ok()?, &std::fs::read(path).ok()?).ok()?;
     let registry = local_registry(
         env::var("CHAIN_ID").ok().as_deref(),
         env::var("SAGAPPS_REGISTRY_ADDRESS").ok().as_deref(),
     )?;
-    if deployment.registry.as_slice() != registry {
+    if client.deployment.registry.as_slice() != registry {
         return None;
     }
-    LocalChain::new(&env::var("RPC_URL").ok()?, deployment).ok()
+    Some(client)
 }
 
 async fn run_anchors(db: PgPool) {

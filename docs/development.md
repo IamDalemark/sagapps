@@ -47,6 +47,26 @@ anvil --chain-id 31337 --silent
 
 In another shell with the same PATH, verify `cast chain-id --rpc-url http://127.0.0.1:8545` returns 31337. Stop the local node after testing. Never use generated development accounts outside Anvil.
 
+### Local settlement suite
+
+Use a fresh loopback Anvil instance on chain 31337. This deployment includes its own registry. Skip the separate registry deployment below when using the suite. Create a dedicated encrypted Foundry account named `sagapps-local` for the test treasury if needed with `cast wallet new "$HOME/.foundry/keystores" sagapps-local`. Keep the password and keystore outside the project.
+
+Export four different unlocked addresses from `cast rpc --rpc-url http://127.0.0.1:8545 eth_accounts` as `SAGAPPS_REGISTRY_ADMIN`, `SAGAPPS_REGISTRY_PUBLISHER`, `SAGAPPS_GUARDIAN` and `SAGAPPS_RELAYER`. The treasury must be separate. Run these commands from the project root with the same Foundry home for Cast and Forge.
+
+```sh
+mkdir -p contracts/deployments
+export RPC_URL=http://127.0.0.1:8545
+export SAGAPPS_TREASURY="$(cast wallet address --account sagapps-local)"
+cast rpc --rpc-url "$RPC_URL" anvil_setBalance "$SAGAPPS_TREASURY" 0x56bc75e2d63100000
+(cd contracts && forge script script/Deploy.s.sol:Deploy --rpc-url http://127.0.0.1:8545 --broadcast --account sagapps-local)
+TEST_ANVIL_URL="$RPC_URL" cargo test --manifest-path backend/Cargo.toml --locked --test chain -- --include-ignored
+TEST_ANVIL_URL="$RPC_URL" TEST_ANVIL_MANIFEST="$PWD/contracts/deployments/suite.json" cargo test --manifest-path backend/Cargo.toml --locked --test proofs anvil_anchor -- --ignored
+```
+
+Forge can write the ignored `contracts/deployments/suite.json` during simulation. Only use it after a successful broadcast and fresh-chain check. Compare its addresses with the deployment receipts and expected accounts. The check verifies the chain, three runtime hashes, distributor dependencies, six decimals, registry and distributor roles, and 35,000,000 available units (35 test SGP). The relayer is permissionless and the treasury funds the distributor once. Neither holds a contract role by default.
+
+Set `SAGAPPS_REGISTRY_MANIFEST` to the absolute suite path and `SAGAPPS_REGISTRY_ADDRESS` to its registry before starting the worker with `CHAIN_ID=31337`. The worker rechecks the suite before anchoring. Registry-only manifests still support anchoring but cannot supply settlement funding. Redeploy after resetting Anvil. Never reuse commitments from a different registry.
+
 ### Daily proof batches
 
 After migrating, set `CHAIN_ID=31337` and `SAGAPPS_REGISTRY_ADDRESS` to the deployed local BatchRegistry address (0x followed by 40 hex digits). Restart the server after configuration changes. Verify the address before enabling it because the address is part of every frozen commitment. This step makes no RPC calls or on-chain writes.

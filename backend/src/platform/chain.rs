@@ -94,6 +94,7 @@ pub fn assess(receipt: Option<Receipt>, canonical: Option<B256>, head: Finality)
 
 pub struct LocalChain {
     rpc: RpcClient,
+    suite: Option<Suite>,
     pub deployment: Deployment,
 }
 
@@ -146,6 +147,7 @@ impl LocalChain {
             .build()
             .map_err(|_| Error::Rpc)?;
         Ok(Self {
+            suite: None,
             rpc: RpcClient::new_http_with_client(client, url),
             deployment,
         })
@@ -169,7 +171,11 @@ impl LocalChain {
         let code: Bytes = self
             .request("eth_getCode", json!([self.deployment.registry, "latest"]))
             .await?;
-        self.deployment.check(chain.to(), &code)
+        self.deployment.check(chain.to(), &code)?;
+        if let Some(s) = self.suite {
+            self.validate_suite(s).await?;
+        }
+        Ok(())
     }
 
     async fn head(&self) -> Result<Finality, Error> {
@@ -231,5 +237,130 @@ impl LocalChain {
             number: receipt.number,
             method: head.method(),
         }))
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Suite {
+    chain_id: u64,
+    registry: Address,
+    publisher: Address,
+    code_hash: B256,
+    token: Address,
+    token_hash: B256,
+    distributor: Address,
+    distributor_hash: B256,
+    treasury: Address,
+    admin: Address,
+    guardian: Address,
+    relayer: Address,
+}
+
+alloy::sol! {
+    function decimals() external view returns (uint8);
+    function token() external view returns (address);
+    function registry() external view returns (address);
+    function hasRole(bytes32 role, address account) external view returns (bool);
+    function balanceOf(address account) external view returns (uint256);
+    function reserved() external view returns (uint256);
+}
+
+impl LocalChain {
+    pub fn from_manifest(url: &str, bytes: &[u8]) -> Result<Self, Error> {
+        if let Ok(registry_only) = serde_json::from_slice::<Deployment>(bytes) {
+            return Self::new(url, registry_only);
+        }
+        let s: Suite = serde_json::from_slice(bytes).map_err(|_| Error::Identity)?;
+        let addresses = [
+            s.registry,
+            s.token,
+            s.distributor,
+            s.admin,
+            s.publisher,
+            s.treasury,
+            s.guardian,
+            s.relayer,
+        ];
+        for (i, address) in addresses.iter().enumerate() {
+            if address.is_zero() || addresses[..i].contains(address) {
+                return Err(Error::Identity);
+            }
+        }
+        let mut chain = Self::new(
+            url,
+            Deployment {
+                chain_id: s.chain_id,
+                registry: s.registry,
+                publisher: s.publisher,
+                code_hash: s.code_hash,
+            },
+        )?;
+        chain.suite = Some(s);
+        Ok(chain)
+    }
+
+    async fn read<C: alloy::sol_types::SolCall>(
+        &self,
+        to: Address,
+        call: C,
+    ) -> Result<C::Return, Error> {
+        let data = Bytes::from(call.abi_encode());
+        let result: Bytes = self
+            .request("eth_call", json!([{"to":to,"data":data},"latest"]))
+            .await?;
+        if result.len() != 32 {
+            return Err(Error::Rpc);
+        }
+        C::abi_decode_returns_validate(&result).map_err(|_| Error::Rpc)
+    }
+
+    async fn validate_suite(&self, s: Suite) -> Result<(), Error> {
+        for (address, expected) in [(s.token, s.token_hash), (s.distributor, s.distributor_hash)] {
+            let code: Bytes = self
+                .request("eth_getCode", json!([address, "latest"]))
+                .await?;
+            if code.is_empty() || keccak256(code) != expected {
+                return Err(Error::Identity);
+            }
+        }
+        if self.read(s.token, decimalsCall {}).await? != 6
+            || self.read(s.distributor, tokenCall {}).await? != s.token
+            || self.read(s.distributor, registryCall {}).await? != s.registry
+        {
+            return Err(Error::Identity);
+        }
+        let publisher = keccak256("PUBLISHER_ROLE");
+        for (target, role, account) in [
+            (s.registry, B256::ZERO, s.admin),
+            (s.registry, publisher, s.publisher),
+            (s.distributor, B256::ZERO, s.admin),
+            (s.distributor, publisher, s.publisher),
+            (s.distributor, keccak256("GUARDIAN_ROLE"), s.guardian),
+        ] {
+            if !self.read(target, hasRoleCall { role, account }).await? {
+                return Err(Error::Identity);
+            }
+        }
+        Ok(())
+    }
+
+    /// Only a verified full deployment can back new settlement reservations.
+    pub async fn available_units(&self) -> Result<u64, Error> {
+        let s = self.suite.ok_or(Error::Identity)?;
+        self.validate().await?;
+        let balance = self
+            .read(
+                s.token,
+                balanceOfCall {
+                    account: s.distributor,
+                },
+            )
+            .await?;
+        let locked = self.read(s.distributor, reservedCall {}).await?;
+        balance
+            .checked_sub(locked)
+            .and_then(|n| n.try_into().ok())
+            .ok_or(Error::Conflict)
     }
 }

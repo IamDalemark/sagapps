@@ -586,11 +586,11 @@ Apply the [settlement](../spec/SPEC-settlement.md) specification, including its 
   - Verify · `forge test --root contracts --match-contract SettlementInvariantTest -vvv`
   - Files · `contracts/test/SettlementInvariant.t.sol`, `contracts/test/Distributor.t.sol`
 
-- [ ] **S05 · Deploy the full suite locally**
+- [x] **S05 · Deploy the full suite locally**
   - Prerequisites · S04
   - Acceptance · The deploy script sets separate test roles, funds the distributor and writes an ignored manifest. Verify bytecode hashes, token decimals, chain and roles before writes.
   - Verify · Run `forge test --root contracts --match-contract DeploymentTest -vvv`, the local deployment command from the spec and `cargo test --manifest-path backend/Cargo.toml --locked --test chain`.
-  - Files · `contracts/script/Deploy.s.sol`, `contracts/test/Deployment.t.sol`, `backend/src/platform/chain.rs`, `backend/tests/chain.rs`, `docs/development.md`
+  - Files · `contracts/foundry.toml`, `contracts/script/Deploy.s.sol`, `contracts/test/Deployment.t.sol`, `backend/src/platform/chain.rs`, `backend/src/main.rs`, `backend/tests/chain.rs`, `backend/tests/proofs.rs`, `docs/development.md`
 
 - [ ] **S06 · Reserve eligible credits**
   - Prerequisites · S05

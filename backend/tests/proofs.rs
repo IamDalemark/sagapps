@@ -397,12 +397,11 @@ async fn lost_response_reconciles_once_and_mismatch_halts() {
 #[ignore = "requires a disposable Anvil registry and local test database"]
 async fn anvil_anchor() {
     let (base, db, schema) = isolated().await;
-    let d: Deployment =
-        serde_json::from_slice(&std::fs::read("../contracts/deployments/registry.json").unwrap())
-            .unwrap();
+    let path = std::env::var("TEST_ANVIL_MANIFEST")
+        .unwrap_or_else(|_| "../contracts/deployments/registry.json".into());
     let url = std::env::var("TEST_ANVIL_URL").unwrap();
-    let chain = LocalChain::new(&url, d).unwrap();
-    queued(&db, d, 0).await;
+    let chain = LocalChain::from_manifest(&url, &std::fs::read(path).unwrap()).unwrap();
+    queued(&db, chain.deployment, 0).await;
     anchor_next(&db, &chain).await.unwrap();
     assert_eq!(
         count(
