@@ -10,6 +10,8 @@ type Result<T> = std::result::Result<T, Error>;
 pub enum CreditState {
     AwaitingFunding,
     Payable,
+    Reserved,
+    Paid,
     Reversed,
 }
 
@@ -36,7 +38,7 @@ async fn ensure_accounts(tx: &mut Tx<'_>, keys: &[&str]) -> Result<()> {
     Ok(())
 }
 
-async fn post(
+pub(super) async fn post(
     tx: &mut Tx<'_>,
     source: &str,
     debit: &str,
@@ -139,22 +141,16 @@ pub async fn record_credit(
 }
 
 pub async fn credit_state(tx: &mut Tx<'_>, id: Uuid) -> Result<CreditState> {
-    let (awaiting, payable): (Option<i64>, Option<i64>) = sqlx::query_as(
-        "SELECT awaiting.balance_micro_sgp, payable.balance_micro_sgp
-         FROM reward_credits c
-         LEFT JOIN ledger_accounts awaiting ON awaiting.key='awaiting:' || c.id::text
-         LEFT JOIN ledger_accounts payable ON payable.key='payable:' || c.id::text
-         WHERE c.id=$1",
-    )
-    .bind(id)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(if payable.unwrap_or(0) > 0 {
-        CreditState::Payable
-    } else if awaiting.unwrap_or(0) > 0 {
-        CreditState::AwaitingFunding
-    } else {
-        CreditState::Reversed
+    let state: String = sqlx::query_scalar("SELECT status FROM reward_states WHERE id=$1")
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(match state.as_str() {
+        "payable" => CreditState::Payable,
+        "awaiting_funding" => CreditState::AwaitingFunding,
+        "reserved" => CreditState::Reserved,
+        "paid" => CreditState::Paid,
+        _ => CreditState::Reversed,
     })
 }
 
