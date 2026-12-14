@@ -1,6 +1,16 @@
 # Sagapps contract demonstration
 
-Run from the repository root with Foundry 1.7.1, Solidity 0.8.26 and the pinned OpenZeppelin submodule. On the development Mac, if Forge is outside the shell path, run this first.
+From the repository root, run the local demonstration with Bash, Python 3, Foundry 1.7.1, Solidity 0.8.26 and the pinned OpenZeppelin submodule.
+
+```sh
+bash contracts/script/defense.sh
+```
+
+The script starts a disposable Anvil instance on loopback port 19547 and stops it on exit. It deploys all three contracts, anchors a synthetic batch, funds the distributor with 35 test SGP and opens a one-payment epoch for 7 test SGP. The relayer submits a proof for a separate recipient. The script checks 7 test SGP received, 28 remaining and zero reserved, then simulates a duplicate call and checks for `AlreadyPaid`. It prints local transaction hashes. These disappear with the node and cannot be looked up on a public explorer.
+
+This demonstration uses a synthetic commitment. The integrated database journey is a separate pre-payment test. See [local evidence](local-evidence.md).
+
+For the individual tests below, if Forge is outside the shell path on the development Mac, run this first.
 
 ```sh
 export PATH="$PWD/.local/foundry/node_modules/@foundry-rs/forge-darwin-arm64/bin:$PATH"
