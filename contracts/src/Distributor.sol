@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -9,6 +11,16 @@ import {BatchRegistry} from "./BatchRegistry.sol";
 /// @notice Pilot-wide commitments. The publisher verifies the evidence digest
 /// against the registry before opening. No individual evidence goes on chain.
 contract Distributor is AccessControl, Pausable {
+    using SafeERC20 for IERC20;
+
+    bytes32 private constant DOMAIN = keccak256("SAGAPPS_PAYOUT_V1");
+    mapping(bytes32 payoutId => bool) public isPaid;
+
+    event Paid(bytes32 indexed id, bytes32 indexed payoutId, address indexed recipient, uint256 units);
+    error AlreadyPaid();
+    error InvalidPayment();
+    error InvalidProof();
+
     bytes32 public constant PUBLISHER_ROLE = keccak256("PUBLISHER_ROLE");
     bytes32 public constant GUARDIAN_ROLE = keccak256("GUARDIAN_ROLE");
     IERC20 public immutable token;
@@ -59,6 +71,24 @@ contract Distributor is AccessControl, Pausable {
         reserved += total;
         epoch[id] = Epoch(root, total, total, evidenceDigest, policyDigest);
         emit EpochOpened(id, root, total, evidenceDigest, policyDigest);
+    }
+
+    /// @notice Anyone may relay. The commitment fixes every payment field.
+    function pay(bytes32 id, bytes32 payoutId, address recipient, uint256 units, bytes32[] calldata proof)
+        external
+        whenNotPaused
+    {
+        if (isPaid[payoutId]) revert AlreadyPaid();
+        Epoch storage batch = epoch[id];
+        if (payoutId == 0 || recipient == address(0) || units == 0 || units > batch.remaining) revert InvalidPayment();
+        bytes32 inner = keccak256(abi.encode(DOMAIN, block.chainid, address(this), id, payoutId, recipient, units));
+        if (!MerkleProof.verifyCalldata(proof, batch.root, keccak256(bytes.concat(inner)))) revert InvalidProof();
+
+        isPaid[payoutId] = true;
+        batch.remaining -= units;
+        reserved -= units;
+        token.safeTransfer(recipient, units);
+        emit Paid(id, payoutId, recipient, units);
     }
 
     function pause() external onlyRole(GUARDIAN_ROLE) {

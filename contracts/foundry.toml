@@ -4,4 +4,4 @@
 solc = "0.8.26"
 evm_version = "paris"
 chain_id = 31337
-fs_permissions = [{ access = "read", path = "../fixtures/receipts.json" }, { access = "write", path = "./deployments/registry.json" }]
+fs_permissions = [{ access = "read", path = "../fixtures/payouts.json" }, { access = "read", path = "../fixtures/receipts.json" }, { access = "write", path = "./deployments/registry.json" }]

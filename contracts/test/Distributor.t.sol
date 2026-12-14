@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Distributor} from "../src/Distributor.sol";
 import {SagappsToken} from "../src/SagappsToken.sol";
 import {BatchRegistry} from "../src/BatchRegistry.sol";
@@ -8,6 +9,12 @@ import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol"
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 
 interface DistributionVm {
+    function readFile(string calldata path) external view returns (string memory);
+    function parseJsonBytes32(string calldata json, string calldata path) external pure returns (bytes32);
+    function parseJsonAddress(string calldata json, string calldata path) external pure returns (address);
+    function parseJsonUint(string calldata json, string calldata path) external pure returns (uint256);
+    function parseJsonBytes32Array(string calldata json, string calldata path) external pure returns (bytes32[] memory);
+
     function prank(address sender) external;
     function expectRevert(bytes4 selector) external;
     function expectRevert(bytes calldata data) external;
@@ -113,5 +120,136 @@ contract DistributorTest {
         dist.grantRole(publisher, USER);
         VM.prank(USER);
         dist.openEpoch(ID, ROOT, 1, EVIDENCE, POLICY);
+    }
+    bytes32 private constant PAYOUT = keccak256("payout");
+    event Paid(bytes32 indexed id, bytes32 indexed payoutId, address indexed recipient, uint256 units);
+    event Transfer(address indexed from, address indexed to, uint256 units);
+
+    function leaf(address target, bytes32 id, bytes32 payout, address who, uint256 units)
+        private
+        view
+        returns (bytes32)
+    {
+        return keccak256(
+            bytes.concat(
+                keccak256(abi.encode(keccak256("SAGAPPS_PAYOUT_V1"), block.chainid, target, id, payout, who, units))
+            )
+        );
+    }
+
+    function testSharedVector() external view {
+        string memory data = VM.readFile("../fixtures/payouts.json");
+        bytes32 node = leaf(
+            VM.parseJsonAddress(data, ".contract"),
+            VM.parseJsonBytes32(data, ".epoch"),
+            VM.parseJsonBytes32(data, ".first.payout"),
+            VM.parseJsonAddress(data, ".first.recipient"),
+            VM.parseJsonUint(data, ".first.units")
+        );
+        assert(node == VM.parseJsonBytes32(data, ".first.leaf"));
+        bytes32 sibling = VM.parseJsonBytes32Array(data, ".first.proof")[0];
+        assert(
+            keccak256(node < sibling ? bytes.concat(node, sibling) : bytes.concat(sibling, node))
+                == VM.parseJsonBytes32(data, ".root")
+        );
+    }
+
+    function testRelayPaysOnlyCommittedRecipientAndRejectsGlobalReplay() external {
+        bytes32 node = leaf(address(dist), ID, PAYOUT, USER, 7e6);
+        bytes32[] memory proof = new bytes32[](1);
+        proof[0] = ROOT;
+        open(ID, keccak256(node < ROOT ? bytes.concat(node, ROOT) : bytes.concat(ROOT, node)), 14e6);
+        VM.expectEmit(true, true, false, true, address(token));
+        emit Transfer(address(dist), USER, 7e6);
+        VM.expectEmit(true, true, true, true, address(dist));
+        emit Paid(ID, PAYOUT, USER, 7e6);
+        VM.prank(address(0x999));
+        dist.pay(ID, PAYOUT, USER, 7e6, proof);
+        assert(token.balanceOf(USER) == 7e6 && dist.reserved() == 7e6 && dist.isPaid(PAYOUT));
+        (,, uint256 remaining,,) = dist.epoch(ID);
+        assert(remaining == 7e6);
+        VM.expectRevert(Distributor.AlreadyPaid.selector);
+        dist.pay(ID, PAYOUT, USER, 7e6, proof);
+        open(ROOT, leaf(address(dist), ROOT, PAYOUT, USER, 7e6), 7e6);
+        VM.expectRevert(Distributor.AlreadyPaid.selector);
+        dist.pay(ROOT, PAYOUT, USER, 7e6, new bytes32[](0));
+        assert(token.balanceOf(USER) == 7e6 && dist.reserved() == 14e6);
+    }
+
+    function testRejectsAlteredOrReplayedProofs() external {
+        bytes32[] memory proof = new bytes32[](0);
+        bytes32 node = leaf(address(dist), ID, PAYOUT, USER, 7e6);
+        open(ID, node, 7e6);
+        open(ROOT, node, 7e6);
+        VM.expectRevert(Distributor.InvalidProof.selector);
+        dist.pay(ROOT, PAYOUT, USER, 7e6, proof);
+        VM.expectRevert(Distributor.InvalidProof.selector);
+        dist.pay(ID, PAYOUT, USER, 7e6 - 1, proof);
+        VM.expectRevert(Distributor.InvalidProof.selector);
+        dist.pay(ID, PAYOUT, ADMIN, 7e6, proof);
+        VM.expectRevert(Distributor.InvalidProof.selector);
+        dist.pay(ID, PAYOUT, USER, 7e6, new bytes32[](1));
+        VM.chainId(1);
+        VM.expectRevert(Distributor.InvalidProof.selector);
+        dist.pay(ID, PAYOUT, USER, 7e6, proof);
+        VM.chainId(31337);
+        Distributor other = new Distributor(token, registry, ADMIN, PUBLISHER, GUARDIAN);
+        assert(token.transfer(address(other), 7e6));
+        VM.prank(PUBLISHER);
+        other.openEpoch(ID, node, 7e6, EVIDENCE, POLICY);
+        VM.expectRevert(Distributor.InvalidProof.selector);
+        other.pay(ID, PAYOUT, USER, 7e6, proof);
+        assert(!dist.isPaid(PAYOUT) && !other.isPaid(PAYOUT) && token.balanceOf(USER) == 0);
+    }
+
+    function testPauseAndInvalidPaymentsLeaveFundsReserved() external {
+        bytes32[] memory proof = new bytes32[](0);
+        open(ID, leaf(address(dist), ID, PAYOUT, USER, 2), 1);
+        VM.prank(GUARDIAN);
+        dist.pause();
+        VM.expectRevert(Pausable.EnforcedPause.selector);
+        dist.pay(ID, PAYOUT, USER, 1, proof);
+        VM.prank(ADMIN);
+        dist.unpause();
+        VM.expectRevert(Distributor.InvalidPayment.selector);
+        dist.pay(ID, 0, USER, 1, proof);
+        VM.expectRevert(Distributor.InvalidPayment.selector);
+        dist.pay(ID, PAYOUT, address(0), 1, proof);
+        VM.expectRevert(Distributor.InvalidPayment.selector);
+        dist.pay(ID, PAYOUT, USER, 0, proof);
+        VM.expectRevert(Distributor.InvalidPayment.selector);
+        dist.pay(ID, PAYOUT, USER, 2, proof);
+        assert(!dist.isPaid(PAYOUT) && dist.reserved() == 1);
+    }
+
+    function testFalseTransferRollsBackAndCanRetry() external {
+        FailingToken asset = new FailingToken();
+        Distributor target = new Distributor(asset, registry, ADMIN, PUBLISHER, GUARDIAN);
+        assert(asset.transfer(address(target), 7e6));
+        bytes32 node = leaf(address(target), ID, PAYOUT, USER, 7e6);
+        VM.prank(PUBLISHER);
+        target.openEpoch(ID, node, 7e6, EVIDENCE, POLICY);
+        asset.setFail(true);
+        VM.expectRevert(abi.encodeWithSelector(SafeERC20.SafeERC20FailedOperation.selector, address(asset)));
+        target.pay(ID, PAYOUT, USER, 7e6, new bytes32[](0));
+        (,, uint256 remaining,,) = target.epoch(ID);
+        assert(!target.isPaid(PAYOUT) && remaining == 7e6 && target.reserved() == 7e6);
+        assert(asset.balanceOf(USER) == 0);
+        asset.setFail(false);
+        target.pay(ID, PAYOUT, USER, 7e6, new bytes32[](0));
+        assert(target.isPaid(PAYOUT) && asset.balanceOf(USER) == 7e6 && target.reserved() == 0);
+    }
+}
+
+contract FailingToken is SagappsToken {
+    bool private fail;
+    constructor() SagappsToken(msg.sender) {}
+
+    function setFail(bool value) external {
+        fail = value;
+    }
+
+    function transfer(address recipient, uint256 units) public override returns (bool) {
+        return !fail && super.transfer(recipient, units);
     }
 }

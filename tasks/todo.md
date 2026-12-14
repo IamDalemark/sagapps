@@ -574,7 +574,7 @@ Apply the [settlement](../spec/SPEC-settlement.md) specification, including its 
   - Verify · `forge test --root contracts --match-contract DistributorTest -vvv`
   - Files · `contracts/src/Distributor.sol`, `contracts/test/Distributor.t.sol`
 
-- [ ] **S03 · Relay exactly one committed payment**
+- [x] **S03 · Relay exactly one committed payment**
   - Prerequisites · S02
   - Acceptance · Verify the chain-bound proof, recipient, positive amount and unused global payout ID. A second relay, modified proof or failed transfer leaves state and balances correct.
   - Verify · `forge test --root contracts --match-contract DistributorTest -vvv`
