@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 type Tx<'a> = Transaction<'a, Postgres>;
 
-pub(super) async fn process_next(db: &PgPool) -> Result<bool, Error> {
+pub async fn process_next(db: &PgPool) -> Result<bool, Error> {
     let Some(lease) = outbox::lease(db, "RevenueRecorded", "rewards").await? else {
         return Ok(false);
     };
