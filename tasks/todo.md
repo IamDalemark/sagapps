@@ -568,7 +568,7 @@ Apply the [settlement](../spec/SPEC-settlement.md) specification, including its 
   - Verify · `forge test --root contracts --match-contract TokenTest -vvv`
   - Files · `contracts/src/SagappsToken.sol`, `contracts/test/Token.t.sol`
 
-- [ ] **S02 · Open funded distribution epochs**
+- [x] **S02 · Open funded distribution epochs**
   - Prerequisites · S01
   - Acceptance · Only the publisher opens unique nonempty epochs with adequate unreserved funds. Guardian pause and administrator resume emit events. Reads remain available.
   - Verify · `forge test --root contracts --match-contract DistributorTest -vvv`
