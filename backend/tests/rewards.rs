@@ -3,8 +3,13 @@ mod support;
 use sagapps::modules::rewards::ledger::{self, CreditState};
 use sqlx::Acquire;
 
+// Fixtures fund and spend the same issuance and obligation accounts in
+// different orders. Isolate fixtures while retaining concurrent reservations.
+static FIXTURE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn ledger_conserves_units_and_keeps_unfunded_obligations_visible() {
+    let _fixture = FIXTURE.lock().await;
     let db = support::database().await;
     let mut tx = db.begin().await.unwrap();
     let budget = "budget:test-base";
@@ -86,6 +91,7 @@ async fn ledger_conserves_units_and_keeps_unfunded_obligations_visible() {
 
 #[tokio::test]
 async fn ledger_rejects_overflow_without_applying_partial_postings() {
+    let _fixture = FIXTURE.lock().await;
     let db = support::database().await;
     let mut tx = db.begin().await.unwrap();
     let budget = "budget:test-max";
@@ -187,6 +193,7 @@ mod awards {
 
     #[tokio::test]
     async fn joins_both_event_orders_and_pays_bonus_beyond_routine_limit() {
+        let _fixture = super::FIXTURE.lock().await;
         let db = super::support::database().await;
         let mut tx = db.begin().await.unwrap();
         let owner = Uuid::new_v4();
@@ -361,6 +368,7 @@ mod awards {
     #[tokio::test]
     async fn revenue_freezes_members_and_reconciles_both_products() {
         use sagapps::modules::rewards::freeze_revenue;
+        let _fixture = super::FIXTURE.lock().await;
         let db = super::support::database().await;
         let mut tx = db.begin().await.unwrap();
         let at: DateTime<Utc> = "2037-01-06T16:01:00Z".parse().unwrap();
@@ -484,6 +492,7 @@ mod settlement {
 
     #[tokio::test]
     async fn holds_serialize_keep_evidence_and_confirm_once() {
+        let _fixture = super::FIXTURE.lock().await;
         let db = super::support::database().await;
         let mut tx = db.begin().await.unwrap();
         let owner = Uuid::new_v4();
@@ -610,4 +619,89 @@ async fn assert_expired(
         .await
         .unwrap()
     );
+}
+
+#[tokio::test]
+async fn earnings_are_private_and_periods_reconcile_without_identifiers() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use sha3::{Digest, Sha3_256};
+    use tower::ServiceExt;
+    use uuid::Uuid;
+    let _fixture = FIXTURE.lock().await;
+    let db = support::database().await;
+    let owner = Uuid::new_v4();
+    let token = Uuid::new_v4().to_string();
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("INSERT INTO accounts(id,email,password_hash) VALUES($1,$2,'fixture')")
+        .bind(owner)
+        .bind(format!("{owner}@example.test"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO sessions(id,account_id,family_id,authenticated_at,access_hash,refresh_hash) VALUES($1,$1,$1,now(),$2,$3)")
+        .bind(owner).bind(Sha3_256::digest(&token).as_slice()).bind(owner.as_bytes().as_slice()).execute(&mut *tx).await.unwrap();
+    let credit = ledger::record_credit(
+        &mut tx,
+        &format!("test/{owner}"),
+        &format!("budget:{owner}"),
+        6666667,
+    )
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO earning_decisions(evidence_handle,account_id,week,kind,reason,policy_version,credit_id)
+        VALUES($1,$1,'2099-01-05','base','routine','pilot-v1',$2),($3,$1,'2099-01-05','base','routine_daily_cap','pilot-v1',NULL)")
+        .bind(owner).bind(credit).bind(Uuid::new_v4()).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = sagapps::application(db);
+    for (path, auth, status) in [
+        ("/v1/me/earnings", false, 401),
+        ("/v1/me/earnings?account_id=other", true, 400),
+        ("/v1/me/earnings?limit=1", true, 200),
+        ("/v1/me/earnings", true, 200),
+        ("/v1/rewards/periods/2099-01-05", false, 200),
+    ] {
+        let mut req = Request::get(path);
+        if auth {
+            req = req.header("Authorization", format!("Bearer {token}"));
+        }
+        let response = app
+            .clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status, "{path}");
+        if status != 200 {
+            continue;
+        }
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        assert!(!body.to_string().contains(&owner.to_string()));
+        if auth {
+            assert_eq!(body["wallet_linked"], false);
+            assert_eq!(body["totals"]["base"]["open"], "6666667");
+            assert_eq!(body["items"][0]["status"], "excluded");
+            if path.contains("limit") {
+                assert!(body["next_cursor"].is_string());
+                continue;
+            }
+            assert_eq!(body["items"][1]["status"], "awaiting_funding");
+            assert!(body["items"][1]["wallet_deadline"].is_string());
+            assert_eq!(body["items"][1]["proof_pending"], true);
+        } else {
+            assert!(
+                body["totals"]["base"]["open"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<u64>()
+                    .unwrap()
+                    >= 6666667
+            );
+            assert_eq!(body["share_percent"], 20);
+            assert!(!body.to_string().contains(&credit.to_string()));
+            assert!(body.get("items").is_none());
+        }
+    }
 }

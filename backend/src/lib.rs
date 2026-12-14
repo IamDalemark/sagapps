@@ -34,6 +34,7 @@ pub fn application(db: PgPool) -> Router {
             .merge(modules::proofs::routes().with_state(db.clone()))
             .merge(modules::public_map::routes().with_state(db.clone()))
             .merge(modules::reports::routes().with_state(db.clone()))
+            .merge(modules::rewards::routes().with_state(db.clone()))
             .merge(modules::verification::routes().with_state(db)),
     )
 }

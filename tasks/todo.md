@@ -526,7 +526,7 @@ Apply the [rewards](../spec/SPEC-rewards.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
   - Files · `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/holds.rs`, `backend/src/modules/rewards/expiry.rs`, `backend/tests/rewards.rs`
 
-- [ ] **L05 · Expose private earnings and public totals**
+- [x] **L05 · Expose private earnings and public totals**
   - Prerequisites · L04
   - Acceptance · The owner sees credits by reason and status. Public period totals reconcile without owner identities, wallet-to-area links or individual orders. Support explicit no-wallet and funding delays.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
