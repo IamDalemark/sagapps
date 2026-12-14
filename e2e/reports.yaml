@@ -1,0 +1,41 @@
+# Sign in as a fresh synthetic buyer. Use an approved sellable release.
+appId: ph.sagapps.pilot
+---
+- launchApp
+- openLink: "sagapps://reports"
+- assertVisible: "Buyer reports"
+- tapOn: "Area H3 index"
+- eraseText
+- inputText: "876875203ffffff"
+- tapOn: "Report week"
+- eraseText
+- inputText: ${MAESTRO_REPORT_WEEK}
+- hideKeyboard
+- tapOn: "Preview evidence"
+- scrollUntilVisible:
+    element:
+      text: "Quote one week"
+    direction: DOWN
+- tapOn: "Quote one week"
+- scrollUntilVisible:
+    element:
+      text: "PHP 500.00"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: "Confirm simulation"
+    direction: DOWN
+- tapOn: "Confirm simulation"
+- extendedWaitUntil:
+    visible: "Simulation confirmed"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: ".*100.0% failure · n=5.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: "Export report as CSV"
+    direction: UP
+- tapOn: "Export report as CSV"
+# Stop at Android's share sheet. Do not send the export.

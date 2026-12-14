@@ -1,0 +1,34 @@
+# Latest release in the dedicated pilot must use the five-phone journey fixture.
+appId: ph.sagapps.pilot
+---
+- launchApp
+- assertVisible: "Coverage map"
+- scrollUntilVisible:
+    element:
+      text: "Search by city or area"
+    direction: DOWN
+- tapOn: "Search by city or area"
+- inputText: "876875203ffffff"
+- hideKeyboard
+- tapOn: "Iloilo pilot · 876875203"
+- scrollUntilVisible:
+    element:
+      text: "Cell 1 · 100 % · Observed dead zone.*"
+    direction: DOWN
+- assertVisible: "Cell 2 · Insufficient evidence"
+- tapOn: "Cell 1 · 100 % · Observed dead zone.*"
+- scrollUntilVisible:
+    element:
+      text: "5 observations across slices"
+    direction: DOWN
+- tapOn: "Close cell details"
+- scrollUntilVisible:
+    element:
+      text: "Cell 2 · Insufficient evidence"
+    direction: UP
+- tapOn: "Cell 2 · Insufficient evidence"
+- scrollUntilVisible:
+    element:
+      text: "Globe · Insufficient evidence"
+    direction: DOWN
+- assertNotVisible: ".*observations across slices"

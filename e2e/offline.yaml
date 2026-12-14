@@ -1,0 +1,72 @@
+# Open Measure while online on both phones. Isolate the radios after the access check.
+# A real carrier outage is required. Leave airplane mode off. See docs/local-evidence.md.
+appId: ph.sagapps.pilot
+---
+- launchApp:
+    permissions:
+      android.permission.ACCESS_COARSE_LOCATION: allow
+      android.permission.ACCESS_FINE_LOCATION: allow
+      android.permission.READ_PHONE_STATE: allow
+- openLink: "sagapps://measure"
+- extendedWaitUntil:
+    visible: "Check signal"
+    timeout: 20000
+- evalScript: ${output.prepare = Date.now()}
+- repeat:
+    while:
+      true: ${Date.now() - output.prepare < 15000}
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 1000
+- tapOn: "Check signal"
+- extendedWaitUntil:
+    visible: "Check again in at least 30 seconds.*"
+    timeout: 30000
+- evalScript: ${output.start = Date.now()}
+- repeat:
+    while:
+      true: ${Date.now() - output.start < 31000}
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 1000
+- tapOn: "Check signal"
+- extendedWaitUntil:
+    visible: ".*No service observed.*Queued for sync.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "History"
+    direction: UP
+- tapOn: "History"
+- extendedWaitUntil:
+    visible: "1 queued · 0 expired · 0 discarded"
+    timeout: 15000
+# Restore uploads and drop the first success response to force a replay.
+- repeat:
+    while:
+      visible: "1 queued.*"
+    times: 90
+    commands:
+      - tapOn: "Refresh history"
+      - extendedWaitUntil:
+          visible: "Refresh history"
+          timeout: 20000
+- assertVisible: "0 queued · 0 expired · 0 discarded"
+- assertVisible: "No service observed.*"
+- assertNotVisible:
+    text: "No service observed.*"
+    index: 1
+- scrollUntilVisible:
+    element:
+      text: "View verification"
+    direction: DOWN
+- tapOn: "View verification"
+- repeat:
+    while:
+      notVisible: "Verified"
+    times: 15
+    commands:
+      - tapOn: "Hide verification"
+      - tapOn: "View verification"
+      - waitForAnimationToEnd
+- assertVisible: "Verified"
