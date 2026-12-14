@@ -520,7 +520,7 @@ Apply the [rewards](../spec/SPEC-rewards.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
   - Files · `backend/migrations/0613_revenue.sql`, `backend/src/modules/rewards/awards.rs`, `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/revenue.rs`, `backend/tests/rewards.rs`
 
-- [ ] **L04 · Manage holds and credit expiry**
+- [x] **L04 · Manage holds and credit expiry**
   - Prerequisites · L03
   - Acceptance · Concurrent reservations have one winner. Repeated confirmation changes balances once. A live hold never expires. Unlinked credits show the 30-day deadline. Preserve opaque evidence through expiry.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`

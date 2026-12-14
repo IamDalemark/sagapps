@@ -89,7 +89,20 @@ async fn ledger_rejects_overflow_without_applying_partial_postings() {
     let db = support::database().await;
     let mut tx = db.begin().await.unwrap();
     let budget = "budget:test-max";
-    ledger::fund_budget(&mut tx, "test:max", budget, i64::MAX)
+    // Other integration tests commit balanced postings. Fill only the
+    // remaining issuance capacity, then cross the limit by exactly one.
+    sqlx::query("INSERT INTO ledger_accounts(key) VALUES('issuance') ON CONFLICT DO NOTHING")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let issued: i64 = sqlx::query_scalar(
+        "SELECT balance_micro_sgp FROM ledger_accounts WHERE key='issuance' FOR NO KEY UPDATE",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let capacity = i64::MAX + issued;
+    ledger::fund_budget(&mut tx, "test:max", budget, capacity)
         .await
         .unwrap();
     assert!(
@@ -97,7 +110,7 @@ async fn ledger_rejects_overflow_without_applying_partial_postings() {
             .await
             .is_err()
     );
-    assert_eq!(ledger::balance(&mut tx, budget).await.unwrap(), i64::MAX);
+    assert_eq!(ledger::balance(&mut tx, budget).await.unwrap(), capacity);
     assert!(
         ledger::fund_budget(&mut tx, "test:negative", budget, -1)
             .await
@@ -462,4 +475,139 @@ mod awards {
         }
         tx.rollback().await.unwrap();
     }
+}
+
+mod settlement {
+    use chrono::{Duration, Utc};
+    use sagapps::modules::rewards::{confirm, expire_due, ledger, release, reserve};
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn holds_serialize_keep_evidence_and_confirm_once() {
+        let db = super::support::database().await;
+        let mut tx = db.begin().await.unwrap();
+        let owner = Uuid::new_v4();
+        let evidence = Uuid::new_v4();
+        let budget = format!("budget:{owner}");
+        sqlx::query("INSERT INTO accounts(id,email,password_hash) VALUES($1,$2,'fixture')")
+            .bind(owner)
+            .bind(format!("{owner}@example.test"))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        ledger::fund_budget(&mut tx, &format!("fund/{owner}"), &budget, 100)
+            .await
+            .unwrap();
+        let credit = ledger::record_credit(&mut tx, &format!("base/{evidence}"), &budget, 100)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO earning_decisions(evidence_handle,account_id,week,kind,reason,policy_version,credit_id)
+            VALUES($1,$2,'2080-01-01','base','routine','pilot-v1',$3)")
+            .bind(evidence).bind(owner).bind(credit).execute(&mut *tx).await.unwrap();
+        let due: chrono::DateTime<Utc> =
+            sqlx::query_scalar("SELECT wallet_deadline FROM reward_credits WHERE id=$1")
+                .bind(credit)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+        assert!((due - Utc::now()).num_seconds().abs_diff(30 * 86400) < 10);
+        let mut trial = sqlx::Acquire::begin(&mut tx).await.unwrap();
+        super::assert_expired(&mut trial, credit, due).await;
+        trial.rollback().await.unwrap();
+        let batch = evidence.as_bytes().repeat(2);
+        sqlx::query("INSERT INTO proof_batches(batch_id,decision_day,chain_id,registry,root,frozen_at,state)
+            VALUES($1,(SELECT greatest('2100-01-01'::date,max(decision_day)+1) FROM proof_batches),31337,$2,$1,now(),'confirmed')")
+            .bind(&batch).bind(vec![1u8;20]).execute(&mut *tx).await.unwrap();
+        sqlx::query("INSERT INTO proof_references VALUES($1,$2)")
+            .bind(evidence)
+            .bind(batch)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO wallet_links VALUES($1,$2,1)")
+            .bind(owner)
+            .bind(format!("0x{}00000000", owner.simple()))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut b = [2; 32];
+        b[..16].copy_from_slice(owner.as_bytes());
+        let mut first = [1; 32];
+        first[..16].copy_from_slice(owner.as_bytes());
+        let ids = [credit];
+        let (x, y) = tokio::join!(reserve(&db, &ids, first), reserve(&db, &ids, b));
+        assert_ne!(x.is_ok(), y.is_ok(), "{x:?} {y:?}");
+        let winner = if x.is_ok() { first } else { b };
+        reserve(&db, &ids, winner).await.unwrap();
+        release(&db, winner, "private epoch cancelled")
+            .await
+            .unwrap();
+        release(&db, winner, "private epoch cancelled")
+            .await
+            .unwrap();
+        let next = if winner == first { b } else { first };
+        reserve(&db, &ids, next).await.unwrap();
+        let mut tx = db.begin().await.unwrap();
+        sqlx::query("UPDATE reward_credits SET wallet_deadline=now()-interval '1 day' WHERE id=$1")
+            .bind(credit)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        expire_due(&mut tx, Utc::now() + Duration::seconds(1))
+            .await
+            .unwrap();
+        assert_eq!(
+            ledger::balance(&mut tx, &format!("reserved:{credit}"))
+                .await
+                .unwrap(),
+            100
+        );
+        tx.rollback().await.unwrap();
+        confirm(&db, next, "test-transfer").await.unwrap();
+        confirm(&db, next, "test-transfer").await.unwrap();
+        assert!(confirm(&db, next, "wrong-transfer").await.is_err());
+        assert!(release(&db, next, "too late").await.is_err());
+        let mut tx = db.begin().await.unwrap();
+        assert_eq!(
+            ledger::balance(&mut tx, &format!("paid:{credit}"))
+                .await
+                .unwrap(),
+            100
+        );
+        assert_eq!(
+            ledger::balance(&mut tx, &format!("reserved:{credit}"))
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            ledger::credit_state(&mut tx, credit).await.unwrap(),
+            ledger::CreditState::Paid
+        );
+    }
+}
+
+async fn assert_expired(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    credit: uuid::Uuid,
+    due: chrono::DateTime<chrono::Utc>,
+) {
+    sagapps::modules::rewards::expire_due(tx, due)
+        .await
+        .unwrap();
+    assert_eq!(
+        ledger::credit_state(tx, credit).await.unwrap(),
+        CreditState::Reversed
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT evidence_handle IS NOT NULL FROM earning_decisions WHERE credit_id=$1"
+        )
+        .bind(credit)
+        .fetch_one(&mut **tx)
+        .await
+        .unwrap()
+    );
 }

@@ -100,6 +100,16 @@ async fn maintain(db: PgPool) {
         {
             eprintln!("bounty reservation release unavailable");
         }
+        if async {
+            let mut tx = db.begin().await?;
+            rewards::expire_due(&mut tx, chrono::Utc::now()).await?;
+            tx.commit().await
+        }
+        .await
+        .is_err()
+        {
+            eprintln!("reward expiry unavailable");
+        }
         match outbox::alert_count(&db).await {
             Ok(0) => (),
             Ok(count) => eprintln!("outbox deliveries awaiting review: {count}"),
