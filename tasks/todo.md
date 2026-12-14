@@ -562,7 +562,7 @@ Apply the [rewards](../spec/SPEC-rewards.md) specification, including its succes
 
 Apply the [settlement](../spec/SPEC-settlement.md) specification, including its success criteria and boundaries.
 
-- [ ] **S01 · Mint a fixed test supply**
+- [x] **S01 · Mint a fixed test supply**
   - Prerequisites · H06, L05, I05
   - Acceptance · One deployment sends 1,000,000 test SGP at six decimals to the treasury. No further minting or upgrade path exists. Assert supply and transfer events.
   - Verify · `forge test --root contracts --match-contract TokenTest -vvv`
