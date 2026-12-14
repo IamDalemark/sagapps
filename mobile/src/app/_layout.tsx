@@ -30,7 +30,9 @@ export default function Layout() {
     <SessionProvider>
       <ReadingSync />
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="earnings" options={{ title: "Test SGP earnings" }} />
+      </Stack>
       <BackgroundStop />
     </SessionProvider>
   );

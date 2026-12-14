@@ -532,7 +532,7 @@ Apply the [rewards](../spec/SPEC-rewards.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
   - Files · `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/routes.rs`, `backend/tests/rewards.rs`
 
-- [ ] **L06 · Show test-only balances**
+- [x] **L06 · Show test-only balances**
   - Prerequisites · L05, I10, H07
   - Acceptance · Earnings and History display exact micro-unit values, base, bonus, shares, exclusions and open or reserved amounts. Nothing pending is labeled paid. Missing links lead to wallet settings.
   - Verify · `npm --prefix mobile test -- --runInBand balance`

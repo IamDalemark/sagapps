@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMeasurementAccess } from "../features/measurements/access";
 import { pending, queueSummary, type QueueScope } from "../features/measurements/queue";
+import { Balance } from "../features/rewards/Balance";
 import { Receipt } from "../features/proofs/Receipt";
 import { Decision } from "../features/verification/Decision";
 
@@ -130,6 +131,7 @@ function Readings({ scope, bearer }: { scope: QueueScope; bearer(): Promise<stri
           <Text style={s.link}>Load older readings</Text>
         </Pressable>}
       </View>
+      <Balance origin={origin} bearer={bearer} />
     </>
   );
 }
@@ -141,6 +143,7 @@ export default function History() {
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.row}>
           <Link href="/measure" style={s.link}>‹ Measure</Link>
+          <Link href="/earnings" style={s.link}>Earnings</Link>
           <Link href="/" style={s.link}>Coverage map</Link>
         </View>
         <Text accessibilityRole="header" style={s.title}>History</Text>

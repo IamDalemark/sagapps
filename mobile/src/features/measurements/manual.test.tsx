@@ -68,14 +68,18 @@ it("guides a second offline check without storing a reading after the first", as
 it("separates the phone queue and discarded count from accepted service readings", async () => {
   jest.mocked(queueSummary).mockResolvedValue({ queued: 1, expired: 2, discarded: 3 });
   jest.mocked(pending).mockResolvedValue([{ digest: "private", envelope: { payload: reading, signature: "secret" } }]);
-  const request = jest.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify({
-    items: [{ ...reading, reading_id: "remote", carrier: "Smart", radio: "NR", outcome: "measured" }],
-    next_cursor: null,
-  })));
+  const request = jest.spyOn(global, "fetch").mockImplementation(async url => {
+    if (String(url).endsWith("/me/earnings")) return new Response(null, { status: 503 });
+    return new Response(JSON.stringify({
+      items: [{ ...reading, reading_id: "remote", carrier: "Smart", radio: "NR", outcome: "measured" }],
+      next_cursor: null,
+    }));
+  });
   render(<History />);
   expect(await screen.findByText("1 queued · 2 expired · 3 discarded")).toBeVisible();
   expect(screen.getByText("Signal reading · Globe LTE")).toBeVisible();
   expect(await screen.findByText("Speed test · Smart NR")).toBeVisible();
+  expect(await screen.findByText("Retry earnings")).toBeVisible();
   expect(screen.queryByText("secret")).toBeNull();
   expect(request).toHaveBeenCalledWith(scope.origin + "/v1/me/readings?limit=25", expect.objectContaining({
     headers: { Authorization: "Bearer token" },
