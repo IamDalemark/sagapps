@@ -1,0 +1,91 @@
+# Run on each target Android 12+ device with a configured public Mapbox token and reachable HTTPS API.
+# Run the separate map_benchmark.py probe for scored native overlay timings.
+appId: ph.sagapps.pilot
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: disabled
+- launchApp:
+    permissions:
+      android.permission.ACCESS_COARSE_LOCATION: deny
+      android.permission.ACCESS_FINE_LOCATION: deny
+      android.permission.READ_PHONE_STATE: deny
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "Open React Native dev menu"
+    commands:
+      - tapOn: "Close"
+- assertVisible: "Guest"
+- assertVisible: "Coverage map"
+- assertNotVisible: ".*Sign in.*"
+- extendedWaitUntil:
+    visible:
+      id: basemap
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Published .*"
+    direction: DOWN
+- assertVisible: ".*Observed dead zone \\(hatching\\).*"
+- assertVisible: ".*Intermittent \\(stripes\\).*"
+- assertVisible: ".*Mostly available \\(solid\\).*"
+- assertVisible: ".*Insufficient evidence \\(gray\\).*"
+- scrollUntilVisible:
+    element:
+      text: "Search by city or area"
+    direction: DOWN
+- assertVisible: "Pilot areas"
+- tapOn: "Search by city or area"
+- inputText: "Iloilo"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Cell .* (Observed dead zone|Intermittent|Mostly available).*"
+    direction: DOWN
+- tapOn: "Cell .* (Observed dead zone|Intermittent|Mostly available).*"
+- scrollUntilVisible:
+    element:
+      text: "Coverage methodology"
+    direction: DOWN
+- assertVisible: "Coverage methodology"
+- tapOn: "Close cell details"
+- scrollUntilVisible:
+    element:
+      text: "Gap opportunities \\(test SGP\\).*"
+    direction: UP
+- tapOn: "Gap opportunities \\(test SGP\\).*"
+- assertVisible: ".*never prove a service failure.*"
+- assertVisible: ".*Frozen at opening.*"
+- assertNotVisible: ".*Sign in.*"
+- runFlow:
+    when:
+      visible: "Check my eligibility"
+    commands:
+      - tapOn: "Check my eligibility"
+      - assertVisible: "Sign in to check personal eligibility"
+- setAirplaneMode: enabled
+- launchApp
+- runFlow:
+    when:
+      visible: "Open React Native dev menu"
+    commands:
+      - tapOn: "Close"
+- scrollUntilVisible:
+    element:
+      text: "Offline snapshot · Published .*"
+    direction: DOWN
+- assertVisible: "Offline snapshot · Published .*"
+- assertVisible: "Cached .*"
+- assertVisible: "Retry coverage"
+- scrollUntilVisible:
+    element:
+      text: "Gap opportunities \\(test SGP\\).*"
+    direction: DOWN
+- tapOn: "Gap opportunities \\(test SGP\\).*"
+- assertVisible: "Sampling offers are hidden while offline."
+- setAirplaneMode: disabled

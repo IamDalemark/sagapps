@@ -112,3 +112,58 @@ export function mapCells(filters: MapFilters, signal: AbortSignal) {
   }
   return publicMapRequest<MapSnapshot>("cells?" + query.toString(), signal);
 }
+
+export type PublicOffer = {
+  id: string;
+  cell: string;
+  area: string;
+  carrier: string;
+  policy_version: string;
+  bonus_sgp: string;
+  base_sgp: string;
+  eligible_modalities: string[];
+  starts_at: string;
+  ends_at: string;
+  terms: string;
+};
+
+export type PersonalOfferEligibility = {
+  offer_id: string;
+  eligible_for_bonus: boolean;
+  eligibility: "bonus_eligible" | "base_only" | "already_matched" | "closed";
+  in_roster: boolean;
+  already_matched: boolean;
+  matched_reading_id: string | null;
+  bonus_sgp: string;
+  offer_bonus_sgp: string;
+  base_sgp: string;
+  policy_version: string;
+  reason: string;
+};
+
+export async function publicOffers(area: string, signal: AbortSignal, carrier?: string): Promise<PublicOffer[]> {
+  const origin = apiOrigin();
+  if (!origin) throw new Error("Bounty service settings are missing.");
+  const query = new URLSearchParams({ area });
+  if (carrier) query.set("carrier", carrier);
+  const response = await fetch(`${origin}/v1/bounties?${query.toString()}`, { credentials: "omit", signal });
+  if (!response.ok) throw new Error("Sampling offers could not be loaded.");
+  const data = await response.json();
+  return Array.isArray(data?.items) ? (data.items as PublicOffer[]) : [];
+}
+
+export async function personalOfferEligibility(
+  offerId: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<PersonalOfferEligibility> {
+  const origin = apiOrigin();
+  if (!origin) throw new Error("Bounty service settings are missing.");
+  const response = await fetch(`${origin}/v1/me/bounties/${encodeURIComponent(offerId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: "omit",
+    signal,
+  });
+  if (!response.ok) throw new Error("Personal eligibility could not be loaded.");
+  return response.json();
+}

@@ -27,3 +27,9 @@ On each physical model, verify that a user can start collection while Sagapps is
 Maestro passed the airplane-mode and withdrawal flow on a disposable Pixel 9 Android 16 emulator with a synthetic enrolled account and the local HTTPS API. Measure rejected the airplane-mode observation. History showed an empty queue and no accepted readings. The local database reported zero readings and zero probe sessions for the account. After withdrawal, Measure directed the contributor to Settings and hid the speed-test action.
 
 The synthetic radio cases cover Wi-Fi, disabled data and transport changes. The local suite also covers lost-response retry with the original reading and H3-only payloads. Verify those cases and inspect stored queue contents on the physical models before closing M12. Run the emulator flow with a fresh enrolled local account and supply its synthetic credentials through `MAESTRO_MEASURE_EMAIL` and `MAESTRO_MEASURE_PASSWORD`.
+
+## Public map, accessibility and offline cache
+
+Automated Jest component tests verified the color-independent status labels across `Legend`, `AreaList`, `Detail`, and `Offers`, the two-release SQLite cache eviction cap, delayed-response suppression, tile-failure fallback to the accessible area list, and hiding stale offers while offline.
+
+On 14 December 2026, ADB reported no connected devices. Maestro was available in the local cache, and the public Mapbox token is configured locally and the test build still needs a reachable HTTPS API origin. Both physical Android models still need the Maestro rehearsal, 30 warm-basemap trials at 10 Mbps and 100 ms RTT, and manual TalkBack and offline results. See [map-performance.md](map-performance.md).

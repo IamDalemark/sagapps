@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { MapArea, MapCell, MapMetric } from "../../api";
-import { metricInfo } from "./Legend";
+import { metricInfo, serviceKeys } from "./Legend";
 
 export function visible(cell: MapCell | undefined): cell is MapCell {
   return cell != null && cell.selected.value != null && cell.selected.evidence !== "insufficient_data";
@@ -29,7 +29,10 @@ export function AreaList({ areas, active, rows, metric, selected, onArea, onCell
           </Pressable>
           {area.area === active && rows && area.cells.map((cell, index) => {
             const row = byCell.get(cell);
-            const value = visible(row) ? `${row.selected.value} ${metricInfo[metric].unit}` : "Insufficient evidence";
+            const status = visible(row) && row.selected.status ? ` · ${serviceKeys[row.selected.status].label}` : "";
+            const value = visible(row)
+              ? `${row.selected.value} ${metricInfo[metric].unit}${status}`
+              : "Insufficient evidence";
             return (
               <Pressable key={cell} style={[styles.row, styles.cell]} accessibilityRole="button"
                 accessibilityState={{ selected: selected === cell }} onPress={() => onCell(cell)}>

@@ -480,13 +480,13 @@ Apply the [public-map](../spec/SPEC-public-map.md) specification, including its 
   - Verify · `npm --prefix mobile test -- --runInBand filters`
   - Files · `mobile/src/app/index.tsx`, `mobile/src/features/public-map/Filters.tsx`, `mobile/src/features/public-map/AreaList.tsx`, `mobile/src/features/public-map/Detail.tsx`, `mobile/src/features/public-map/filters.test.tsx`
 
-- [ ] **A04 · Handle slow and offline results**
+- [x] **A04 · Handle slow and offline results**
   - Prerequisites · A03
   - Acceptance · A delayed response cannot replace newer filters. Cache at most two public releases. Show age and retry or an accessible list if tiles fail. Hide stale offers while offline.
   - Verify · `npm --prefix mobile test -- --runInBand cache`
   - Files · `mobile/src/features/public-map/cache.ts`, `mobile/src/features/public-map/cache.test.ts`, `mobile/src/app/index.tsx`, `mobile/src/features/public-map/Overlay.tsx`
 
-- [ ] **A05 · Display gap opportunities**
+- [x] **A05 · Display gap opportunities**
   - Prerequisites · A04
   - Acceptance · Offer markers explain test SGP, carrier, time and roster conditions without implying service failure. Only personal eligibility or contributing prompts login.
   - Verify · `npm --prefix mobile test -- --runInBand offers`
@@ -495,8 +495,8 @@ Apply the [public-map](../spec/SPEC-public-map.md) specification, including its 
 - [ ] **A06 · Measure overlay performance and accessibility**
   - Prerequisites · A05
   - Acceptance · At least 30 warm-basemap trials at 10 Mbps and 100 ms latency meet the three-second p95 target. Screen-reader navigation works on both Android models with color-independent status labels.
-  - Verify · Run `maestro test e2e/map.yaml` on both devices. Record timings, p95, screen-reader results and offline behavior.
-  - Files · `e2e/map.yaml`, `docs/device-matrix.md`, `docs/map-performance.md`
+  - Verify · Run `maestro test e2e/map.yaml` on both devices. Record timings, p95, screen-reader results and offline behavior. (Pending: two Android devices and a reachable HTTPS API. The native render benchmark is in `e2e/map_benchmark.py`.)
+  - Files · `e2e/map.yaml`, `e2e/map_benchmark.py`, `mobile/src/app/index.tsx`, `docs/device-matrix.md`, `docs/map-performance.md`
 
 ## L01 Stage 6 Rewards
 

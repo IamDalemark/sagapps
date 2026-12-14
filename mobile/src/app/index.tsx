@@ -7,22 +7,58 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import * as Location from "expo-location";
-import { checkService, publicConfig, type MapArea, type MapFilters } from "../api";
-import { Overlay, cellPolygons } from "../features/public-map/Overlay";
+import { checkService, publicConfig, type MapArea, type MapFilters, type PublicOffer } from "../api";
+import { Overlay, OverlayStatus, cellPolygons } from "../features/public-map/Overlay";
 import { AreaList } from "../features/public-map/AreaList";
 import { Detail } from "../features/public-map/Detail";
 import { Filters } from "../features/public-map/Filters";
 import { Legend } from "../features/public-map/Legend";
+import { OfferMarkers, Offers, usePublicOffers } from "../features/public-map/Offers";
 import { useMapCatalog, useMapSnapshot } from "../features/public-map/useMapData";
 
 type BasemapProps = {
   area?: MapArea;
   shape: ReturnType<typeof cellPolygons>;
+  offline: boolean;
+  benchmarkStartedAt?: number;
+  offers: PublicOffer[];
   onSelect: (cell: string) => void;
+  onSelectOffer: (offerId: string) => void;
+  onTileFailure?: (failed: boolean) => void;
 };
 
-function Basemap({ area, shape, onSelect }: BasemapProps) {
+function Basemap({
+  area,
+  shape,
+  offline,
+  benchmarkStartedAt,
+  offers,
+  onSelect,
+  onSelectOffer,
+  onTileFailure,
+}: BasemapProps) {
   const camera = useRef<Mapbox.Camera>(null);
+  const map = useRef<Mapbox.MapView>(null);
+  const benchmark = useRef<"waiting" | "checking" | "recorded">("waiting");
+
+  async function recordRenderedOverlay() {
+    if (benchmarkStartedAt == null || offline || !shape.features.length ||
+        !map.current || benchmark.current !== "waiting") return;
+    benchmark.current = "checking";
+    const elapsed = Math.round(performance.now() - benchmarkStartedAt);
+    try {
+      const rendered = await map.current.queryRenderedFeaturesInRect([], [], ["coverage-fill"]);
+      if (rendered?.features.length) {
+        benchmark.current = "recorded";
+        console.info(`SagappsA06 overlay_ms=${elapsed}`);
+      }
+    } catch {
+      // Mapbox may report a frame before attaching the coverage source.
+    } finally {
+      if (benchmark.current === "checking") benchmark.current = "waiting";
+    }
+  }
+
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
   async function locate() {
@@ -44,6 +80,11 @@ function Basemap({ area, shape, onSelect }: BasemapProps) {
   }
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<"missing" | "loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    onTileFailure?.(state === "failed");
+  }, [state, onTileFailure]);
+
   useEffect(() => {
     const config = publicConfig(process.env.EXPO_PUBLIC_API_URL, process.env.EXPO_PUBLIC_MAPBOX_TOKEN);
     if (!config) {
@@ -90,6 +131,8 @@ function Basemap({ area, shape, onSelect }: BasemapProps) {
         <View style={styles.map}>
           <Mapbox.MapView
             testID="basemap"
+            ref={benchmarkStartedAt != null ? map : undefined}
+            onDidFinishRenderingFrameFully={benchmarkStartedAt != null ? recordRenderedOverlay : undefined}
             style={StyleSheet.absoluteFill}
             onMapLoadingError={() => setState("failed")}
           >
@@ -97,7 +140,8 @@ function Basemap({ area, shape, onSelect }: BasemapProps) {
               centerCoordinate: area ? [area.center[1], area.center[0]] : [122.55, 10.72],
               zoomLevel: 13,
             }} />
-            {shape.features.length > 0 && <Overlay shape={shape} onSelect={onSelect} />}
+            {shape.features.length > 0 && <Overlay shape={shape} onSelect={onSelect} offline={offline} />}
+            {!offline && offers.length > 0 && <OfferMarkers offers={offers} onSelect={onSelectOffer} />}
           </Mapbox.MapView>
         </View>
         <Pressable accessibilityRole="button" disabled={locating} onPress={() => void locate()}>
@@ -116,7 +160,7 @@ function Basemap({ area, shape, onSelect }: BasemapProps) {
       )}
       {state === "failed" && (
         <>
-          <Text style={styles.body}>We couldn’t load the basemap.</Text>
+          <Text style={styles.body}>We couldn’t load the basemap. Use the accessible area list below.</Text>
           <Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)}>
             <Text style={styles.retry}>Try again</Text>
           </Pressable>
@@ -127,11 +171,18 @@ function Basemap({ area, shape, onSelect }: BasemapProps) {
 }
 
 export default function Guest() {
+  const [benchmarkStartedAt] = useState(() =>
+    process.env.EXPO_PUBLIC_MAP_BENCHMARK === "1" ? performance.now() : undefined,
+  );
   const { signedIn } = useSession();
   const catalog = useMapCatalog();
   const [choices, setChoices] = useState<Partial<MapFilters>>({});
   const [selected, setSelected] = useState<string>();
   const [comparison, compare] = useState("");
+  const [showOffers, setShowOffers] = useState(false);
+  const [selectedOfferId, setSelectedOfferId] = useState<string>();
+  const [tilesFailed, setTilesFailed] = useState(false);
+
   const area = catalog.data?.areas.find(item => item.area === choices.area) ?? catalog.data?.areas[0];
   const week = choices.week ?? catalog.data?.latest_week;
   const carriers = catalog.data?.carriers ?? [];
@@ -141,10 +192,26 @@ export default function Guest() {
     ? { area: area.area, week, carrier, metric, band: choices.band, context: choices.context }
     : null;
   const snapshot = useMapSnapshot(filters);
+  const effectiveFilters = snapshot.actualFilters ?? filters;
+  const effectiveArea = catalog.data?.areas.find(item => item.area === effectiveFilters?.area) ?? area;
+  const effectiveMetric = effectiveFilters?.metric ?? metric;
+  const effectiveWeek = effectiveFilters?.week ?? week;
+  const effectiveCarrier = effectiveFilters?.carrier ?? carrier;
+
+  const isOffline = Boolean(catalog.offline || snapshot.offline || catalog.failed || snapshot.failed);
+  const offersState = usePublicOffers(area?.area, showOffers, isOffline);
+  const visibleOffers = isOffline || !showOffers ? [] : offersState.offers;
+
   const shape = useMemo(() => cellPolygons(
-    snapshot.data ? area?.cells ?? [] : [], snapshot.data?.cells ?? [], metric,
-  ), [snapshot.data, area, metric]);
-  const selectedIndex = selected != null && area ? area.cells.indexOf(selected) : -1;
+    snapshot.data ? effectiveArea?.cells ?? [] : [], snapshot.data?.cells ?? [], effectiveMetric,
+  ), [snapshot.data, effectiveArea, effectiveMetric]);
+  const selectedIndex = selected != null && effectiveArea ? effectiveArea.cells.indexOf(selected) : -1;
+
+  function retryCoverage() {
+    if (catalog.failed) catalog.retry();
+    if (snapshot.failed) snapshot.retry();
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -163,29 +230,66 @@ export default function Guest() {
           </View>
         </View>
         <Text accessibilityRole="header" style={styles.title}>Coverage map</Text>
-        <Basemap area={area} shape={shape} onSelect={setSelected} />
-        {week && carrier && <Legend week={week} carrier={carrier} metric={metric} />}
+        <Basemap
+          area={area}
+          shape={shape}
+          offline={isOffline}
+          benchmarkStartedAt={benchmarkStartedAt}
+          offers={visibleOffers}
+          onSelect={setSelected}
+          onSelectOffer={setSelectedOfferId}
+          onTileFailure={setTilesFailed}
+        />
+        <OverlayStatus
+          offline={isOffline && Boolean(snapshot.data || catalog.data)}
+          cachedAt={snapshot.cachedAt ?? catalog.cachedAt}
+          publishedAt={snapshot.data?.release.generated_at}
+          tilesFailed={tilesFailed}
+          onRetry={isOffline ? retryCoverage : undefined}
+        />
+        {effectiveWeek && effectiveCarrier && (
+          <Legend week={effectiveWeek} carrier={effectiveCarrier} metric={effectiveMetric} />
+        )}
         {snapshot.data && <Text>Published {snapshot.data.release.generated_at.slice(0, 10)} UTC</Text>}
         {filters && !snapshot.data && !snapshot.failed &&
           <Text accessibilityLiveRegion="polite">Loading weekly coverage…</Text>}
         {catalog.data && filters && <Filters catalog={catalog.data} filters={filters}
           change={patch => setChoices(previous => ({ ...previous, ...patch }))}
           reset={() => { setChoices(previous => ({ area: previous.area })); compare(""); }} />}
-        {catalog.data && <AreaList areas={catalog.data.areas} active={area?.area}
-          rows={snapshot.data?.cells} metric={metric} selected={selected} onCell={setSelected}
+        {catalog.data && <AreaList areas={catalog.data.areas} active={effectiveArea?.area}
+          rows={snapshot.data?.cells} metric={effectiveMetric} selected={selected} onCell={setSelected}
           onArea={next => {
             if (next !== area?.area) {
               setChoices(previous => ({ ...previous, area: next }));
               setSelected(undefined);
+              setSelectedOfferId(undefined);
               compare("");
             }
           }} />}
-        {area && selected && selectedIndex >= 0 && filters && snapshot.data &&
-          <Detail label={`${area.label} · Cell ${selectedIndex + 1}`} cell={selected}
-            filters={filters} snapshot={snapshot.data} carriers={carriers} comparison={comparison} compare={compare}
+        {catalog.data && (
+          <Offers
+            area={area}
+            enabled={showOffers}
+            toggle={() => {
+              setShowOffers(prev => !prev);
+              setSelectedOfferId(undefined);
+            }}
+            offline={isOffline}
+            offers={visibleOffers}
+            loading={offersState.loading}
+            failed={offersState.failed}
+            retry={offersState.retry}
+            selectedOfferId={selectedOfferId}
+            onSelectOffer={setSelectedOfferId}
+          />
+        )}
+        {effectiveArea && selected && selectedIndex >= 0 && effectiveFilters && snapshot.data &&
+          <Detail label={`${effectiveArea.label} · Cell ${selectedIndex + 1}`} cell={selected}
+            filters={effectiveFilters} snapshot={snapshot.data} carriers={carriers}
+            comparison={comparison} compare={compare}
             close={() => { setSelected(undefined); compare(""); }} />}
-        {(catalog.failed || snapshot.failed) && (
-          <Pressable accessibilityRole="button" onPress={catalog.failed ? catalog.retry : snapshot.retry}>
+        {((catalog.failed && !catalog.data) || (snapshot.failed && !snapshot.data)) && (
+          <Pressable accessibilityRole="button" onPress={retryCoverage}>
             <Text style={styles.retry}>Coverage unavailable. Try again</Text>
           </Pressable>
         )}
