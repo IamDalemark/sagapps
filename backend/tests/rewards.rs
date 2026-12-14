@@ -344,4 +344,122 @@ mod awards {
         .await
         .unwrap();
     }
+
+    #[tokio::test]
+    async fn revenue_freezes_members_and_reconciles_both_products() {
+        use sagapps::modules::rewards::freeze_revenue;
+        let db = super::support::database().await;
+        let mut tx = db.begin().await.unwrap();
+        let at: DateTime<Utc> = "2037-01-06T16:01:00Z".parse().unwrap();
+        let week = manila_week(at);
+        let area = "876875202ffffff";
+        sqlx::query("INSERT INTO sales_areas VALUES ($1,true,'pilot-v1') ON CONFLICT DO NOTHING")
+            .bind(area)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO sales_catalog(area,week) VALUES ($1,$2) ON CONFLICT DO NOTHING")
+            .bind(area)
+            .bind(week)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let mut owners = vec![];
+        for _ in 0..4 {
+            let owner = Uuid::new_v4();
+            sqlx::query("INSERT INTO accounts(id,email,password_hash,verified_at) VALUES ($1,$2,'fixture',$3)")
+                .bind(owner).bind(format!("{owner}@example.test")).bind(at - Duration::days(3)).execute(&mut *tx).await.unwrap();
+            sqlx::query("INSERT INTO installations(id,account_id,public_key) VALUES ($1,$1,$2)")
+                .bind(owner)
+                .bind(owner.as_bytes().repeat(3)[..33].to_vec())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            owners.push(owner);
+        }
+        let mut events = vec![];
+        for (sku, delay) in [("area-week", 0), ("area-pass", 0), ("area-week", -1)] {
+            let event = Uuid::new_v4();
+            let now = at + Duration::days(delay);
+            sqlx::query("INSERT INTO orders(id,sku,area,week,centavos,policy_version,quoted_at,expires_at,status)
+                VALUES ($1,$2,$3,$4,50000,'pilot-v1',$5,$5+interval '10 minutes','confirmed')")
+                .bind(event).bind(sku).bind(area).bind(week).bind(now).execute(&mut *tx).await.unwrap();
+            sqlx::query("INSERT INTO revenue_events SELECT id,id,area,week,sku,centavos,policy_version,quoted_at FROM orders WHERE id=$1")
+                .bind(event).execute(&mut *tx).await.unwrap();
+            events.push(event);
+        }
+        let mut expected = vec![];
+        for &owner in &owners[..3] {
+            expected.push(fact(&mut tx, owner, at, CELLS[0], "Globe", 0).await);
+        }
+        let tie = fact(&mut tx, owners[0], at, CELLS[1], "Smart", 1).await;
+        expected[0] = expected[0].min(tie);
+        fact(
+            &mut tx,
+            owners[3],
+            at + Duration::seconds(1),
+            CELLS[0],
+            "Globe",
+            0,
+        )
+        .await;
+        for (&event, pool, count) in [
+            (&events[0], 20_000_000_i64, 3_i64),
+            (&events[1], 80_000_000, 3),
+            (&events[2], 20_000_000, 0),
+        ] {
+            freeze_revenue(&mut tx, event).await.unwrap();
+            let amounts: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
+                "SELECT account_id,reading_id,amount_micro_sgp FROM earning_decisions d
+                 JOIN reward_credits c ON d.credit_id=c.id WHERE revenue_event_id=$1
+                 ORDER BY sha256(uuid_send($1)||uuid_send(account_id))",
+            )
+            .bind(event)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+            assert_eq!(amounts.len() as i64, count);
+            for (rank, (owner, reading, amount)) in amounts.iter().enumerate() {
+                assert_eq!(
+                    *reading,
+                    expected[owners.iter().position(|x| x == owner).unwrap()]
+                );
+                assert_eq!(
+                    *amount,
+                    pool / count + i64::from((rank as i64) < pool % count)
+                );
+            }
+            let unallocated: i64 = sqlx::query_scalar(
+                "SELECT unallocated_micro_sgp FROM revenue_pools WHERE event_id=$1",
+            )
+            .bind(event)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert_eq!(unallocated + amounts.iter().map(|x| x.2).sum::<i64>(), pool);
+        }
+        fact(
+            &mut tx,
+            owners[3],
+            at - Duration::hours(25),
+            CELLS[0],
+            "Globe",
+            0,
+        )
+        .await;
+        for event in events {
+            freeze_revenue(&mut tx, event).await.unwrap();
+            let added: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM earning_decisions
+                 WHERE revenue_event_id=$1 AND account_id=$2)",
+            )
+            .bind(event)
+            .bind(owners[3])
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert!(!added);
+        }
+        tx.rollback().await.unwrap();
+    }
 }

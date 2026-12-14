@@ -514,11 +514,11 @@ Apply the [rewards](../spec/SPEC-rewards.md) specification, including its succes
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
   - Files · `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/awards.rs`, `backend/src/modules/rewards/ledger.rs`, `backend/tests/rewards.rs`
 
-- [ ] **L03 · Freeze simulated revenue shares**
+- [x] **L03 · Freeze simulated revenue shares**
   - Prerequisites · L02
   - Acceptance · One event selects distinct contributors and one evidence handle each for the reference week. Reproduce the 20 and 80 SGP pools, deterministic three-way remainder, no-member balance and replay invariance.
   - Verify · `cargo test --manifest-path backend/Cargo.toml --locked --test rewards`
-  - Files · `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/revenue.rs`, `backend/tests/rewards.rs`
+  - Files · `backend/migrations/0613_revenue.sql`, `backend/src/modules/rewards/awards.rs`, `backend/src/modules/rewards/mod.rs`, `backend/src/modules/rewards/revenue.rs`, `backend/tests/rewards.rs`
 
 - [ ] **L04 · Manage holds and credit expiry**
   - Prerequisites · L03

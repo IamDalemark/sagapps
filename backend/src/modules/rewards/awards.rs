@@ -70,7 +70,10 @@ async fn apply(db: &PgPool, kind: AwardEvent, lease: &outbox::Lease) -> Result<(
 
 pub async fn run(db: PgPool) {
     loop {
-        let mut worked = false;
+        let mut worked = super::revenue::process_next(&db).await.unwrap_or_else(|_| {
+            eprintln!("revenue delivery failed");
+            false
+        });
         for kind in [AwardEvent::Verified, AwardEvent::BonusEvaluated] {
             match process_next(&db, kind).await {
                 Ok(progressed) => worked |= progressed,
