@@ -580,7 +580,7 @@ Apply the [settlement](../spec/SPEC-settlement.md) specification, including its 
   - Verify · `forge test --root contracts --match-contract DistributorTest -vvv`
   - Files · `contracts/src/Distributor.sol`, `contracts/test/Distributor.t.sol`, `fixtures/payouts.json`
 
-- [ ] **S04 · Prove payout invariants**
+- [x] **S04 · Prove payout invariants**
   - Prerequisites · S03
   - Acceptance · Fuzz epoch opening, payment, pause and replay. Confirm reserved units are backed and confirmed plus remaining equals each epoch total. Exercise wrong chain and contract vectors.
   - Verify · `forge test --root contracts --match-contract SettlementInvariantTest -vvv`
